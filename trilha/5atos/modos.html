@@ -1,0 +1,1533 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>The Art of Transformation — a sala com som</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&display=swap" rel="stylesheet">
+<style>
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #fff;
+  font-family: system-ui, -apple-system, "Segoe UI Variable", "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+#marca { position: fixed; top: 26px; left: 50%; transform: translateX(-50%); z-index: 3; text-align: center; pointer-events: none;
+  font: 500 15px/1 "Cormorant Garamond", Georgia, serif; letter-spacing: .32em; text-transform: uppercase; color: rgba(255, 255, 255, .55); }
+.vidro { background: rgba(16, 14, 12, .86);
+  border: 1px solid rgba(255, 255, 255, .13); box-shadow: 0 30px 80px -20px rgba(0, 0, 0, .8), inset 0 1px 0 rgba(255, 255, 255, .14); }
+button { font-family: inherit; -webkit-tap-highlight-color: transparent; }
+button:active { transform: scale(.97); transition: transform .1s ease-out; }
+
+#som { position: fixed; top: 22px; right: 22px; z-index: 3; width: 400px; padding: 16px 18px 14px; border-radius: 24px;
+  transition: opacity .4s, transform .4s; transform-origin: top right; }
+#som.fora { opacity: 0; transform: scale(.96); pointer-events: none; }
+#som h2 { margin: 0 0 10px; font: 500 22px/1.1 "Cormorant Garamond", Georgia, serif; letter-spacing: .01em; }
+#som canvas { position: static; width: 100%; height: auto; display: block; }
+#onde { display: none; margin-top: 10px; font-size: 17px; line-height: 1.35; color: rgba(255, 255, 255, .85); min-height: 46px; }
+#verSom { position: fixed; top: 22px; right: 22px; z-index: 4; height: 44px; padding: 0 16px; border-radius: 22px; border: 1px solid rgba(255, 255, 255, .16);
+  background: rgba(16, 14, 12, .86); color: #fff; font: 500 17px system-ui, sans-serif; cursor: pointer; }
+#verSom:active, #fechaSom:active { transform: scale(.96); }
+#fechaSom { position: absolute; top: 12px; right: 12px; width: 32px; height: 32px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, .1); color: #fff; font-size: 18px; cursor: pointer; }
+@media (max-width: 900px) { #som { width: 250px; top: 12px; right: 12px; padding: 12px; } #som h2 { font-size: 18px; } #onde { font-size: 14px; min-height: 38px; } }
+/* painel de baixo: onde estou + a fita do storyboard (60 min) para arrastar */
+#baixo { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); width: min(1200px, calc(100% - 28px)); z-index: 3;
+  padding: 16px 20px 14px; border-radius: 26px; }
+#agora { display: flex; align-items: center; gap: 18px; }
+#play { flex: none; width: 70px; height: 70px; border-radius: 50%; border: 0; cursor: pointer; display: grid; place-items: center;
+  background: #f4efe4; color: #15120c; box-shadow: 0 0 0 6px rgba(230, 200, 140, .16); }
+#play svg { width: 28px; height: 28px; }
+#txt { flex: 1; min-width: 0; }
+#ato { font: 500 36px/1.05 "Cormorant Garamond", Georgia, serif; }
+#tipo { display: inline-block; margin-top: 7px; padding: 5px 12px; border-radius: 10px; font: 700 15px/1 system-ui, sans-serif; letter-spacing: .12em;
+  text-transform: uppercase; background: rgba(255, 255, 255, .12); color: #fff; }
+#tipo.loop { background: var(--c, #d9a441); color: #111; }
+#tipo:empty { display: none; }
+#tempo { font: 600 21px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; color: #fff; white-space: nowrap; }
+#tempo small { font-weight: 500; color: rgba(255, 255, 255, .6); }
+#prox { flex: none; height: 56px; padding: 0 22px; border-radius: 28px; border: 1px solid rgba(255, 255, 255, .25); cursor: pointer;
+  background: rgba(255, 255, 255, .1); color: #fff; font-size: 18px; font-weight: 600; }
+#prox:hover { background: rgba(255, 255, 255, .18); }
+
+/* cartões: uma cena (loop) ou uma passagem (transição); a linha branca do meio é o agora */
+#trilho { position: relative; margin-top: 14px; height: 150px; }
+#rolo { position: absolute; inset: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; touch-action: pan-x; cursor: grab;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); }
+#rolo::-webkit-scrollbar { display: none; }
+#rolo.arrasta { cursor: grabbing; }
+#cartoes { position: relative; display: flex; align-items: flex-end; height: 100%; gap: 22px; width: max-content; padding-bottom: 8px; box-sizing: border-box; }
+.grupo { display: flex; flex-direction: column; gap: 8px; }
+.grupo h3 { position: sticky; left: 0; align-self: flex-start; margin: 0; padding: 0 0 0 10px; border-left: 4px solid var(--c);
+  font: 500 24px/1.1 "Cormorant Garamond", Georgia, serif; color: #fff; white-space: nowrap; }
+.grupo .fila { display: flex; align-items: center; gap: 8px; height: 100px; }
+#cartoes .esp { flex: none; height: 1px; }
+.cart { flex: none; position: relative; height: 96px; border-radius: 14px; overflow: hidden; background: #111 center / cover; user-select: none; -webkit-user-select: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1); transition: transform .25s, box-shadow .25s; }
+.cart.trans { height: 74px; background: #0c0c0c; }
+.cart.trans i { position: absolute; top: 0; bottom: 0; width: 50%; background: center / cover; opacity: .75; }
+.cart.trans i + i { left: 50%; }
+.cart.trans::before { content: '→'; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 1; width: 30px; height: 30px; border-radius: 50%;
+  background: #fff; color: #111; font: 700 18px/30px system-ui, sans-serif; text-align: center; }
+.cart b { position: absolute; left: 8px; top: 8px; z-index: 1; padding: 4px 9px; border-radius: 8px; font: 700 12px/1 system-ui, sans-serif; letter-spacing: .1em;
+  background: var(--c); color: #111; }
+.cart.trans b { background: #fff; }
+.cart.agora { box-shadow: inset 0 0 0 3px #fff; transform: scale(1.03); }
+#agulha { position: absolute; left: 50%; top: 32px; bottom: 0; width: 4px; margin-left: -2px; border-radius: 2px; background: #fff; pointer-events: none;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .5), 0 0 14px rgba(255, 255, 255, .5); }
+#agulha::before { content: ''; position: absolute; left: 50%; top: -6px; margin-left: -8px; border: 8px solid transparent; border-top-color: #fff; }
+@media (max-width: 800px) { #ato { font-size: 28px; } #cena { font-size: 16px; } #prox { padding: 0 14px; font-size: 16px; } #tempo { font-size: 17px; } }
+@media (max-width: 560px) { #tempo { display: none; } }
+#modos { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); z-index: 4; display: flex; align-items: center; gap: 4px;
+  padding: 5px; border-radius: 999px; font: 600 15px/1 system-ui, sans-serif; }
+#modos a { padding: 10px 18px; border-radius: 999px; color: rgba(255, 255, 255, .7); cursor: pointer; user-select: none; }
+#modos a.on { background: #fff; color: #111; }
+#extra { display: flex; align-items: center; gap: 6px; padding: 0 6px 0 10px; color: #fff; }
+#extra button, #extra select { height: 34px; min-width: 34px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .25); background: transparent; color: #fff;
+  font: 600 15px/1 system-ui, sans-serif; padding: 0 10px; }
+#extra select option { color: #111; }
+#prato { position: fixed; right: 24px; bottom: 270px; z-index: 4; height: 64px; padding: 0 30px; border-radius: 999px; border: 0; background: #fff; color: #111;
+  font: 700 20px/1 system-ui, sans-serif; box-shadow: 0 12px 40px rgba(0, 0, 0, .6); }
+.cart b.esp-prato { top: auto; bottom: 8px; background: #fff; }
+#som { top: 80px; }
+#prov { position: fixed; left: 50%; top: 74px; transform: translateX(-50%); z-index: 4; padding: 8px 16px; border-radius: 999px; font: 600 13px/1 system-ui, sans-serif; color: #ffd79a; }
+#novas { position: fixed; left: 22px; top: 18px; z-index: 4; border-radius: 18px; max-width: 360px; font: 500 13px/1.4 system-ui, sans-serif; }
+#novas button { border: 0; background: transparent; color: #fff; font: 600 13px/1 system-ui, sans-serif; padding: 12px 16px; cursor: pointer; }
+#novas > div { display: none; max-height: 50vh; overflow: auto; padding: 0 16px 12px; }
+#novas.aberto > div { display: block; }
+#novas ol, #novas ul { margin: 0; padding-left: 16px; } #novas i { color: #ffd79a; font-style: normal; }
+
+/* 11/12 ver melhor: cartões maiores; a transição mostra a sequência inteira */
+#trilho { height: 178px; }
+.grupo .fila { height: 124px; }
+.cart { height: 120px; cursor: zoom-in; }
+.cart.trans { height: 96px; display: flex; gap: 2px; background: #0c0c0c; }
+.cart.trans i { position: relative; top: auto; bottom: auto; left: auto !important; width: auto; flex: 1; opacity: .92; }
+.cart.trans i + i::before { content: ''; position: absolute; left: -2px; top: 50%; margin-top: -6px; border: 6px solid transparent; border-left-color: #fff; z-index: 1; }
+.cart.trans::before { display: none; }
+@media (hover: hover) { .cart:hover { transform: translateY(-3px); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .55); } }
+/* quadros em tela cheia */
+#lbFundo { position: fixed; inset: 0; z-index: 59; display: none; background: rgba(0, 0, 0, .58); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+#lbFundo.on { display: block; }
+#lb { position: fixed; inset: 5vh 5vw; z-index: 60; display: none; overflow: hidden; border-radius: 20px; background: rgba(12, 12, 15, .96);
+  box-shadow: 0 30px 90px rgba(0, 0, 0, .7), inset 0 1px 0 rgba(255, 255, 255, .12); transform: translateY(14px) scale(.975); transition: transform .38s cubic-bezier(.22, .9, .24, 1);
+  color: #fff; font: 500 15px/1.3 system-ui, sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; }
+#lb.on { display: block; } #lb.aberto { transform: none; }
+#lb .pista { position: absolute; left: 0; top: 0; bottom: 0; display: flex; will-change: transform; }
+#lb .pista.anda { transition: transform .46s cubic-bezier(.22, .9, .24, 1); }
+#lb figure { margin: 0; flex: none; width: var(--lw, 90vw); height: 100%; display: flex; align-items: center; justify-content: center; }
+#lb img { max-width: calc(var(--lw, 90vw) - 150px); max-height: calc(90vh - 190px); border-radius: 10px; box-shadow: 0 20px 70px rgba(0, 0, 0, .6); transform: scale(.97); transition: transform .4s cubic-bezier(.22, .9, .24, 1); }
+#lb.on.aberto img { transform: none; }
+#lb video { max-width: calc(var(--lw, 90vw) - 150px); max-height: calc(90vh - 190px); border-radius: 10px; box-shadow: 0 20px 70px rgba(0, 0, 0, .6); background: #000; cursor: zoom-in; touch-action: none; }
+#lb .topo span.ref { color: #fff; background: rgba(200, 28, 28, .92); padding: 5px 10px; border-radius: 8px; font-weight: 800; }
+#lb .grade figure.vid, #lb .grade figure.imgq { position: relative; }
+#lb .grade figure.imgq::after { content: 'IMAGEM'; position: absolute; left: 12px; top: 12px; padding: 4px 10px; border-radius: 999px; background: rgba(0, 0, 0, .55); color: rgba(255, 255, 255, .85); font: 700 11px/1.4 system-ui, sans-serif; letter-spacing: .06em; }
+#lb .tipoM { font: 800 12px/1 system-ui, sans-serif; letter-spacing: .08em; padding: 6px 10px; border-radius: 999px; background: rgba(255, 255, 255, .14); color: #fff; font-style: normal; align-self: center; }
+#lb .tipoM:empty { display: none; }
+#lb .tipoM.vid { background: #2f7cf6; }
+.cart .eVid { position: absolute; right: 6px; bottom: 6px; z-index: 2; padding: 3px 8px; border-radius: 999px; background: #2f7cf6; color: #fff; font: 800 10px/1.3 system-ui, sans-serif; letter-spacing: .06em; font-style: normal; box-shadow: 0 2px 8px rgba(0, 0, 0, .5); pointer-events: none; }
+#lb .grade figure.vid::after { content: '▶ VÍDEO'; position: absolute; left: 12px; top: 12px; padding: 4px 10px; border-radius: 999px; background: #2f7cf6; letter-spacing: .06em; color: #fff; font: 700 12px/1.4 system-ui, sans-serif; }
+#lb .topo { position: absolute; left: 0; right: 0; top: 0; padding: 22px 28px; display: flex; align-items: baseline; gap: 16px; z-index: 2;
+  background: linear-gradient(rgba(5, 5, 7, .75), transparent); pointer-events: none; }
+#lb .topo h2 { margin: 0; font: 500 30px/1.1 "Cormorant Garamond", Georgia, serif; letter-spacing: -.01em; }
+#lb .topo span { color: #ffd79a; letter-spacing: .08em; font-size: 13px; text-transform: uppercase; }
+#lb .topo { padding-right: 180px; } #lb .topo span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#lb .topo em { margin-left: auto; font-style: normal; color: rgba(255, 255, 255, .7); font-variant-numeric: tabular-nums; }
+#lb .pontos { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); display: flex; gap: 8px; z-index: 2; }
+#lb .pontos i { width: 46px; height: 26px; border-radius: 6px; background: center / cover; opacity: .45; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .3); cursor: pointer; transition: opacity .2s, transform .2s; }
+#lb .pontos i.on { opacity: 1; transform: translateY(-3px); box-shadow: inset 0 0 0 2px #fff; }
+#lb button { position: absolute; z-index: 3; border: 0; border-radius: 999px; background: rgba(255, 255, 255, .12); color: #fff; cursor: pointer;
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25); }
+#lb button:active { transform: scale(.94); }
+#lb .ant, #lb .prox { top: 50%; width: 54px; height: 54px; margin-top: -27px; font: 400 30px/54px system-ui, sans-serif; }
+#lb .ant { left: 22px; } #lb .prox { right: 22px; }
+#lb .ant[hidden], #lb .prox[hidden] { display: none; }
+#lb.zoom img { cursor: grab; } #lb.zoom .pontos, #lb.zoom .ant, #lb.zoom .prox { opacity: 0; pointer-events: none; }
+#lb .pontos, #lb .ant, #lb .prox { transition: opacity .25s; }
+#lb img { cursor: zoom-in; touch-action: none; }
+#lb .fecha { right: 22px; top: 18px; width: 44px; height: 44px; font: 400 24px/44px system-ui, sans-serif; }
+#lb .sala { left: 50%; bottom: 70px; transform: translateX(-50%); padding: 10px 18px; font: 600 14px/1 system-ui, sans-serif; display: none; }
+#cheia { position: fixed; right: 18px; bottom: 236px; z-index: 5; width: 44px; height: 44px; border: 0; border-radius: 999px; cursor: pointer;
+  background: rgba(20, 20, 24, .55); color: #fff; font: 400 20px/44px system-ui, sans-serif; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), 0 6px 20px rgba(0, 0, 0, .35); }
+#cheia:active, #vista0:active { transform: scale(.94); }
+#vista0 { position: fixed; right: 18px; bottom: 288px; z-index: 5; width: 44px; height: 44px; border: 0; border-radius: 999px; cursor: pointer;
+  background: rgba(20, 20, 24, .55); color: #fff; font: 400 20px/44px system-ui, sans-serif; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), 0 6px 20px rgba(0, 0, 0, .35); }
+#gl { touch-action: none; cursor: grab; } #gl:active { cursor: grabbing; }
+#refSelo { display: none; position: fixed; left: 50%; top: 132px; transform: translateX(-50%); z-index: 6; padding: 12px 26px; border-radius: 14px; text-align: center;
+  background: rgba(200, 28, 28, .92); color: #fff; font: 800 22px/1.1 system-ui, sans-serif; letter-spacing: .08em; box-shadow: 0 10px 30px rgba(0, 0, 0, .45); pointer-events: none; }
+#refSelo small { display: block; margin-top: 4px; font: 500 12px/1.2 system-ui, sans-serif; letter-spacing: .04em; opacity: .9; }
+/* grade: todos os quadros da transição, em ordem; clique num abre só ele */
+#lb .grade { display: none; position: absolute; inset: 0; overflow: auto; padding: 86px 4vw 48px; touch-action: pan-y; }
+#lb.emGrade .grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 26px 22px; align-content: start; }
+#lb.emGrade .pista, #lb.emGrade .pontos, #lb.emGrade .ant, #lb.emGrade .prox, #lb.emGrade .todos { display: none !important; }
+#lb .grade figure { width: auto; height: auto; display: block; cursor: zoom-in; animation: lbChega .5s cubic-bezier(.22, .9, .24, 1) both; }
+@keyframes lbChega { from { transform: translateY(16px) scale(.97); } }
+#lb .grade img { display: block; width: 100%; max-width: none; max-height: none; aspect-ratio: 16 / 9; object-fit: contain; background: #000; border-radius: 10px;
+  transform: none; box-shadow: 0 10px 34px rgba(0, 0, 0, .5), inset 0 0 0 1px rgba(255, 255, 255, .08); transition: transform .25s cubic-bezier(.22, .9, .24, 1), box-shadow .25s; }
+@media (hover: hover) { #lb .grade figure:hover img { transform: translateY(-4px); box-shadow: 0 16px 40px rgba(0, 0, 0, .6), 0 0 0 2px rgba(255, 255, 255, .85); } }
+#lb .grade figcaption { margin-top: 10px; display: flex; gap: 10px; align-items: baseline; font: 500 14px/1.3 system-ui, sans-serif; color: rgba(255, 255, 255, .82); }
+#lb .grade figcaption b { min-width: 26px; height: 22px; padding: 0 7px; border-radius: 999px; background: rgba(255, 215, 154, .16); color: #ffd79a; font: 700 12px/22px system-ui, sans-serif; text-align: center; font-variant-numeric: tabular-nums; }
+#lb .todos { right: 76px; top: 18px; height: 44px; padding: 0 18px; font: 600 14px/44px system-ui, sans-serif; }
+#lb .todos[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { #lb .pista.anda, #lb img { transition: none; } #lb .grade figure { animation: none; } }
+
+#baixo, #baixo *, #rolo, #lb, #lb * { -webkit-user-select: none; user-select: none; -webkit-user-drag: none; -webkit-touch-callout: none; }
+#rolo { overscroll-behavior-x: contain; }
+#rolo img, #lb img, #lb video { -webkit-user-drag: none; }
+/* moldura branca fina e respiro: cada quadro é um frame separado */
+.cart { box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .9); }
+.cart.trans { gap: 5px; padding: 5px; background: #0b0b0d; box-shadow: none; }
+.cart.trans i { border-radius: 6px; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .92); }
+.cart.trans i + i::before { left: -5px; }
+.cart.agora { box-shadow: inset 0 0 0 3px #fff, 0 0 0 2px rgba(255, 215, 154, .9); }
+.cart.trans.agora { box-shadow: 0 0 0 2px rgba(255, 215, 154, .9); }
+#lb .grade { gap: 30px 26px; }
+#lb .grade img { box-shadow: 0 10px 34px rgba(0, 0, 0, .5), 0 0 0 2px rgba(255, 255, 255, .9); }
+#lb .pista img, #lb .pista video { box-shadow: 0 20px 70px rgba(0, 0, 0, .6), 0 0 0 2px rgba(255, 255, 255, .9); }
+#lb .pontos { gap: 10px; } #lb .pontos i { box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .7); }
+
+#trilho { height: 214px; }
+.grupo h3 { left: 64px; }
+#cartoes { gap: 34px; align-items: flex-end; }
+.grupo { gap: 10px; }
+.grupo h3 { font: 500 22px/1.1 "Cormorant Garamond", Georgia, serif; letter-spacing: .01em; }
+.grupo h3 small { font: 700 11px/1 system-ui, sans-serif; letter-spacing: .16em; text-transform: uppercase; color: var(--c); margin-right: 8px; vertical-align: 3px; }
+.grupo .fila { height: auto; align-items: flex-end; gap: 14px; }
+#cartoes .cart { height: auto; width: auto !important; background: none !important; box-shadow: none !important; overflow: visible; border-radius: 12px;
+  padding: 6px; display: flex; flex-direction: column; gap: 6px; cursor: pointer; transform: none; transition: background .2s; }
+#cartoes .cart:hover { background: rgba(255, 255, 255, .06) !important; }
+#cartoes .cart.agora { background: rgba(255, 215, 154, .13) !important; box-shadow: 0 0 0 2px #ffd79a !important; transform: none; }
+.cart .qd { position: relative; width: 160px; aspect-ratio: 16 / 9; border-radius: 7px; background: #0b0b0d center / contain no-repeat;
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .9); }
+.cart .qd.v::after { content: '▶'; position: absolute; left: 6px; bottom: 5px; width: 20px; height: 20px; border-radius: 50%; background: #2f7cf6; color: #fff;
+  font: 700 9px/20px system-ui, sans-serif; text-align: center; }
+.cart .leg { display: flex; justify-content: space-between; gap: 8px; width: 160px; font: 600 12px/1.2 system-ui, sans-serif; color: #fff; }
+.cart .leg span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cart .leg em { font-style: normal; font-weight: 500; color: rgba(255, 255, 255, .55); font-variant-numeric: tabular-nums; flex: none; }
+.cart .tira { display: flex; align-items: flex-start; gap: 4px; }
+.cart .tira .q { display: flex; flex-direction: column; gap: 4px; width: 104px; }
+.cart .tira .qd { width: 104px; }
+.cart .tira .q span { font: 500 11px/1.2 system-ui, sans-serif; color: rgba(255, 255, 255, .78); overflow: hidden; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; min-height: 2.4em; }   /* 11/12: a frase do quadro em 2 linhas */
+.cart .tira .qd b { position: absolute; left: 4px; top: 4px; width: 17px; height: 17px; border-radius: 50%; background: rgba(0, 0, 0, .72); color: #fff;
+  font: 700 10px/17px system-ui, sans-serif; text-align: center; padding: 0; letter-spacing: 0; }
+.cart .tira .seta { align-self: flex-start; margin-top: 22px; color: rgba(255, 255, 255, .75); font: 700 13px/1 system-ui, sans-serif; }
+.cart .tit { font: 700 10px/1 system-ui, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: rgba(255, 255, 255, .6); }
+.cart .cab { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 18px; }
+.cart .selo { flex: none; padding: 3px 7px; border-radius: 6px; font: 800 9.5px/1.2 system-ui, sans-serif; letter-spacing: .06em;
+  text-transform: uppercase; color: #111; box-shadow: 0 2px 8px rgba(0, 0, 0, .5); }
+.selo.ok { background: #35c46a; } .selo.prov { background: #f2c230; } .selo.ref { background: #e5484d; color: #fff; } .selo.refaz { background: #9a9aa2; }
+.cart .abre { position: absolute; right: 12px; bottom: 30px; z-index: 2; width: 24px; height: 24px; border-radius: 50%; border: 0; background: rgba(0, 0, 0, .7);
+  color: #fff; font: 700 13px/24px system-ui, sans-serif; cursor: zoom-in; opacity: 0; transition: opacity .2s; padding: 0; }
+.cart:hover .abre, .cart.agora .abre { opacity: 1; }
+.cart b.esp-prato { position: static; align-self: flex-start; padding: 3px 7px; border-radius: 6px; background: #fff; color: #111; font: 800 9.5px/1.2 system-ui, sans-serif; }
+#cartoes .cart .eVid { display: none; }
+#refSelo { display: none !important; }
+#tipo .selo { margin-left: 8px; padding: 3px 8px; border-radius: 6px; font-size: 12px; color: #111; letter-spacing: .06em; }
+#tipo .selo.ref { color: #fff; }
+#prov { display: flex; align-items: center; gap: 10px; padding: 7px 8px 7px 16px; white-space: nowrap; color: #fff; font: 600 13px/1 system-ui, sans-serif; }
+#prov button { width: 24px; height: 24px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .4); background: transparent; color: #fff; font: italic 700 13px/1 Georgia, serif; cursor: pointer; padding: 0; }
+#prov .mais { display: none; position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%); width: min(560px, 86vw); white-space: normal; padding: 12px 16px;
+  border-radius: 14px; background: rgba(20, 20, 24, .94); font: 500 13px/1.5 system-ui, sans-serif; color: rgba(255, 255, 255, .85); box-shadow: 0 12px 40px rgba(0, 0, 0, .5); }
+#prov.aberto .mais { display: block; } #prov .mais li { margin: 2px 0; }
+
+.cart .qd video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; border-radius: 7px; background: #0b0b0d; }
+
+#abreExtras { padding: 10px 18px; border-radius: 999px; color: #f3d27a; background: none; border: 1px solid rgba(243, 210, 122, .45); margin-left: 6px; cursor: pointer; font: inherit; }
+#abreExtras:hover { background: rgba(243, 210, 122, .12); }
+#exPainel { position: fixed; z-index: 60; left: 50%; top: 84px; transform: translateX(-50%); width: min(1180px, 94vw); max-height: calc(100vh - 110px); overflow: auto; padding: 22px 26px; border-radius: 22px; }
+#exPainel[hidden] { display: none; }
+#exPainel h2 { margin: 0 0 14px; font-weight: 500; } #exPainel h2 small { opacity: .6; font-size: .6em; margin-left: 8px; }
+#exFecha { position: absolute; right: 16px; top: 14px; }
+.exC { margin: 0 0 22px; } .exT { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; font-size: 18px; }
+.exI { display: flex; gap: 10px; } .exI img { flex: 1; min-width: 0; aspect-ratio: 16/9; object-fit: contain; background: #000; border: 2px solid #fff; border-radius: 6px; }
+.exI.vazio { height: 120px; align-items: center; justify-content: center; border: 1px dashed rgba(255, 255, 255, .35); border-radius: 6px; opacity: .7; }
+.exS { display: flex; gap: 14px; align-items: center; margin-top: 8px; } .exS audio { width: 360px; } .exV { color: #f3d27a; }
+#bordaLeg { position: relative; z-index: 3; margin: 0 0 4px 14px; font: 600 10.5px/1.2 system-ui, sans-serif; color: rgba(255,255,255,.72); display: flex; align-items: center; gap: 6px; }
+#bordaLeg i { display: inline-block; width: 12px; height: 8px; border: 3px solid; border-radius: 3px; margin-left: 6px; }
+#bordaLeg i.ok { border-color: #35c46a; } #bordaLeg i.fr { border-color: #f2c230; }
+.cart .qd.bOk { outline: 3px solid #35c46a; outline-offset: 1px; }
+.cart .qd.bFr { outline: 3px solid #f2c230; outline-offset: 1px; }
+.cart .tiraL { display: none; margin-top: 8px; }
+.cart.abreL .tiraL { display: flex; margin-top: 4px; }
+.cart.abreL > .qd { display: none; }   /* aberta: a tira A -> G -> A ocupa o lugar da miniatura (cabe na altura da fita) */
+.cart.abreL { order: 0; }
+.cart .qd.vazio { background: #121214; display: flex; align-items: center; justify-content: center; }
+.cart .qd.vazio em { font: 600 10px/1.2 system-ui, sans-serif; font-style: normal; color: #f2c230; letter-spacing: .03em; }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<div id="modos" class="vidro">
+  <a data-m="jantar">Jantar</a><a data-m="continuo">Contínuo</a><a data-m="avulso">Avulso</a><button id="abreExtras" type="button">Extras</button>
+  <span id="extra"></span>
+</div>
+<button id="prato" style="display:none">Próximo prato</button>
+<div id="som" class="vidro">
+  <button id="fechaSom" aria-label="Fechar">×</button>
+  <h2>O som na sala</h2>
+  <canvas id="mapa" width="760" height="380"></canvas>
+  <div id="onde"></div>
+</div>
+<button id="verSom" style="display:none">Ver as caixas de som</button>
+<div id="lbFundo"></div><div id="lb" role="dialog" aria-modal="true" aria-label="Quadros da cena"><div class="pista"></div>
+<div class="topo"><h2></h2><i class="tipoM"></i><span></span><em></em></div><div class="pontos"></div>
+<button class="ant" aria-label="Anterior">‹</button><button class="prox" aria-label="Próximo">›</button><button class="fecha" aria-label="Fechar">×</button><div class="grade"></div><button class="todos" aria-label="Ver todos os quadros">▦ todos</button></div>
+<button id="vista0" title="Voltar à vista inicial (ou duplo clique na sala)" aria-label="Vista inicial">⌂</button>
+<button id="cheia" title="Tela cheia" aria-label="Tela cheia">⤢</button>
+<div id="refSelo">REPROVADO – só referência<small>vídeo antigo, até o novo ficar pronto</small></div>
+<div id="baixo" class="vidro">
+  <div id="agora">
+    <button id="play" aria-label="Tocar ou pausar"><svg viewBox="0 0 24 24"><path id="ic" d="M6 3.5v17l15-8.5z" fill="currentColor"/></svg></button>
+    <div id="txt"><div id="ato">O jantar, em 60 minutos</div><div id="tipo"></div></div>
+    <div id="tempo"></div>
+  </div>
+  <div id="bordaLeg"><i class="ok"></i>verde = cena aprovada · <i class="fr"></i>amarelo = frame</div><div id="trilho"><div id="rolo"><div id="cartoes"></div></div><div id="agulha"></div></div>
+</div>
+
+<script src="../imagens-cenas/imagens.js"></script>
+<script src="../imagens-cenas/meios-novos.js" onerror="0"></script>
+<script src="../imagens-cenas/saltos.js" onerror="0"></script>
+<script src="../imagens-cenas/extras.js" onerror="0"></script>
+<script src="../imagens-cenas/vetos.js" onerror="0"></script>
+<script src="../imagens-cenas/vquadros.js" onerror="0"></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {assentos, LUZ_SALA, controles, prendeNaCaixa, VISTA0} from '/sala3d/sala_comum.js';   // 11/12: medidas, luz e controles da SEM PRATOS (dona da sala 3D)
+import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
+import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
+import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
+
+const $ = q => document.querySelector(q);
+const P = await fetch('plano.json', {cache: 'no-store'}).then(r => r.json()), IM = window.IMAGENS;   // sempre a versão mais nova
+// 11/12 (usuária: 'gota nao tem loop', 'remover esses dois'): a gota não tem cena própria (ação + loop); ela só passa
+// dentro das transições logo -> gota -> Paris. Os dois blocos saem da sequência (a trilha nova também tira)
+P.blocos = P.blocos.filter(b => !(b.cena == 'gota' && (b.tipo == 'acao' || b.tipo == 'loop')));
+const CX = (await fetch('caixas.json').then(r => r.json())).caixas;
+const p = (x, y, z) => new THREE.Vector3(x, z, -y);   // sala (x, y, z) -> three
+// cenas que já têm vídeo em loop (kling/videos/ato2, prévias 1080)
+// 10/12: loops fechados do Kling (A -> A' -> A, primeiro quadro = último). Tocam no bloco de loop, presos ao tempo da música.
+const VIDEOS = {paris_pontos: 'paris_pontos.mp4', galeria: 'galeria.mp4', galhos: 'galhos.mp4', jardim: 'jardim.mp4', flores: 'flores.mp4', lago_vazio: 'lago_vazio.mp4', lago: 'lago.mp4', diamantes: 'diamantes.mp4', cristais: 'cristais.mp4', rocha: 'rocha.mp4', fissura: 'fissura.mp4', explosoes: 'explosoes.mp4'};   // gerado por trilha_loops_finais.py (cenas com logo sem vídeo por enquanto)
+// vídeos de transição: [bloco, de (s), até (s), arquivo] — cobrem um trecho entre dois quadros do meio
+const VTRANS = [];
+const Q = new URLSearchParams(location.search);
+const MODO = ['jantar', 'avulso'].includes(Q.get('modo')) ? Q.get('modo') : 'continuo';   // 11/12: T3a v1 rejeitado pela usuária ('odiei esse video'); volta quando vier o novo
+// cenas sem vídeo ainda: a imagem respira A -> A' -> A (A' = a variação do loop)
+const LOOP_A2 = {gota: 'meio64', paris_pontos: 'meio65', galeria: 'meio66', galhos: 'meio67', flores: 'meio68', jardim: 'meio69',
+  lago_vazio: 'meio60', lago: 'meio61', diamantes: 'meio62', cristais: 'meio63', rocha: 'meio70', fissura: 'meio71', explosoes: 'meio72'};
+// cenas cujo loop fica no primeiro quadro: a mudança (gota cai, Galeria apaga, gel some, cristais apagam, explosão vira branco) abre a transição
+// 11/12 (usuária, roteiro p.46-50): rede -> superfície líquida espelhada -> a gota volta e se funde ao logo, que se recompõe inteiro
+// -> na mesa as cadeias se desfazem e fica só um halo fino em volta de cada prato -> a luz baixa (fade out). Provisório: o halo = logo_final_fim
+for (const b of P.blocos) { if (b.id.startsWith('60-')) { b.cena = 'halo'; b.titulo = 'Halo fino em volta de cada prato; a luz baixa'; } if (b.id.startsWith('57-')) b.titulo = 'O movimento desacelera, a gota volta e se funde ao logo por baixo'; }
+if (IM.logo_final) { IM.halo = {ini: IM.logo_final.fim || IM.logo_final.ini}; IM.logo_final = {ini: IM.logo_final.ini}; }
+const LOOP_INI = new Set(['gota', 'galeria', 'jardim', 'cristais', 'explosoes']);
+const VQ = window.VQUADROS || {};
+function fotoDe(k, lado) {       // lado: 'fim' = último quadro (o A da transição que sai), 'ini' = primeiro (o B da que entra)
+  const S = window.SUBST || {};
+  const vu = !S[k] && window.__CP?.get(VIDEOS[k]), q = vu && VQ[vu];
+  if (q) return lado == 'fim' ? q.fim : q.ini;
+  if (k == 'paris_foto' && lado == 'ini' && IM[k]?.ini) return IM[k].ini;   // 11/12 (usuária: 'volta para o que estava antes'): Paris entra na foto, depois a _fim
+  const f = (LOOP_INI.has(k) || k == 'lago_vazio') ? IM[k]?.ini : (IM[k]?.fim || IM[k]?.ini);
+  return /^refacao_/.test(f || '') && k != 'gota' ? fotoDe('gota', 'fim') : f;   // nunca cartão de texto: segura o quadro anterior
+}   // a imagem aprovada da cena (quadro 0 do loop)
+// ato 2: quadros do meio das transições (o M cai no ponto alto da música; BEAT = 0,9375 s)
+// 11/12 (PHARMA): a rede de pontos dourados (paris_pontos) foi reprovada pela usuária e não aparece nem como provisória:
+// no lugar dela, a imagem parada paris_foto com pratos (PROVISÓRIO), até chegarem o meio-222 e o L02 novo
+const VETADA = {paris_pontos: 'paris_foto'};
+// 11/12 (PHARMA): vetado pelo conteúdo nunca aparece (trilha_vetos.py: VETO_IM; cena sem substituta = cartão 'cena em refação')
+const VETO_IM = new Set(window.VETO_IM || []), REFACAO = window.REFACAO || {}, VETO_VID = new Set(window.VETO_VID || []), REF_V = new Set(), REF_C = new Set(window.REF_CENAS || []), REFERENCIA = new Set(window.REFERENCIA || []);
+const vetadaF = f => !!f && VETO_IM.has(f.replace(/\.jpg$/, ''));
+for (const [k, v] of Object.entries(IMAGENS)) { if (REFACAO[k]) IMAGENS[k] = {ini: REFACAO[k]}; else { if (vetadaF(v.fim)) delete v.fim; if (vetadaF(v.ini)) IMAGENS[k] = v.fim ? {ini: v.fim} : {}; } }
+// quadros corrigidos com aprovada + ok_final (SUBST, de meios-novos.js) entram no lugar da imagem antiga
+const SUBST = window.SUBST || {};
+for (const [k, m] of Object.entries(SUBST)) if (IMAGENS[m]) IMAGENS[k] = {ini: IMAGENS[m].ini};
+for (const [k, n] of Object.entries(VETADA)) if (window.IMAGENS && IMAGENS[n] && !SUBST[k]) IMAGENS[k] = {ini: IMAGENS[n].ini};
+const MEIOS_SELO = window.MEIOS_SELO || {};
+// 11/12 (FINAL ANALISE, veto): logo não bate com simbolo.svg; entra a versão corrigida com ok_logo + ok_final
+const LOGO_PROV = id => !window.LOGO_TUDO_OK && /^(0[1-6]|5[7-9]|60)-/.test(id);
+const MEIOS = {gotas: [['T', 'k10ondas']], gota_joia: [['T', 'meio24']], cristaliza: [[10.0, 'meio26'], ['T', 'meio27']], ultima_luz: [['T', 'meio28b']],
+  '03-trans-logo-para-paris-pontos': [[12, 'gota'], ['T', 'gota_fim']],   // 11/12: a gota passa dentro da transição logo -> Paris
+  '12-trans-paris-foto-para-opera': [['T', 'meio40']], '15-trans-opera-para-ponte': [['T', 'meio41']], '18-trans-ponte-para-vendome': [['T', 'meio42']], '21-trans-vendome-para-galeria': [['T', 'meio43']], '06-trans-gota-para-paris-pontos': [['T', 'meio44']], '09-trans-paris-pontos-para-paris-foto': [['T', 'meio45']], '24-trans-galeria-para-galhos': [['T', 'meio46']], '27-trans-galhos-para-flores': [['T', 'meio47']], '33-trans-jardim-para-lago-vazio': [['T', 'meio48']],
+  '35-trans-lago-vazio-para-lago': [[2.6, 'k10ondas'], ['T', 'k10b'], [7.8, 'k10c']],   // primeiras gotas, ondas aumentam
+  '45-trans-rocha-para-fissura': [['T', 'meio49']], '48-trans-fissura-para-explosoes': [['T', 'meio50']]};   // 'T' = b.troca, o ponto alto
+Object.assign(MEIOS, window.MEIOS_NOVOS || {});
+for (const id in MEIOS) MEIOS[id] = MEIOS[id].filter(x => !VETO_IM.has(x[1]));   // quadro do meio vetado: o storyboard pula para o seguinte
+for (const [id, m] of [['06-trans-gota-para-paris-pontos', 'meio44'], ['09-trans-paris-pontos-para-paris-foto', 'meio45']]) if (!SUBST[m]) MEIOS[id] = [];   // meio44/meio45 mostram a rede de pontos
+// 11/12 (PHARMA, prioridade): todos os quadros do meio dos saltos da GERAR TRANSICOES (trilha_saltos.py, quadros.json), na ordem
+Object.assign(MEIOS, window.MEIOS_SALTOS || {});
+// 11/12 (usuária, roteiro p.46-50): o movimento desacelera e a GOTA do começo volta antes de se fundir ao logo (provisório: o quadro da gota)
+MEIOS['57-trans-rede-cresce-para-logo-final'] = [[2.5, 's_cena_02_fim'], ...(MEIOS['57-trans-rede-cresce-para-logo-final'] || []).filter(x => x[1] != '@A')];   // a cópia da cena que sai (meio vetado) não volta depois da gota
+// 11/12 (usuária): embaixo de cada quadro do meio, a frase simples do que acontece (trilha_saltos.py LEGENDA)
+window.LEG_F = {}; window.PROV_F = new Set(); window.VET_F = new Set(); for (const [id, l] of Object.entries(window.SALTOS_INFO || {})) (window.MEIOS_SALTOS?.[id] || []).forEach(([, k], i) => { if (k[0] == '@') return; if (l[i]?.leg && !LEG_F[k]) LEG_F[k] = l[i].leg; if (l[i]?.prov && /_prov$/.test(k)) PROV_F.add(k); if (l[i]?.vetada) VET_F.add(k); });
+const LEG_BLOCO = {'57-trans-rede-cresce-para-logo-final': {s_cena_02_fim: 'o movimento para, a gota volta' + (window.SALTOS_LEG?.['57-trans-rede-cresce-para-logo-final']?.['@A'] ? ' → ' + window.SALTOS_LEG['57-trans-rede-cresce-para-logo-final']['@A'] : '')}}; if (window.SALTOS_LEG?.['57-trans-rede-cresce-para-logo-final']) delete window.SALTOS_LEG['57-trans-rede-cresce-para-logo-final']['@A'];
+window.legDe = (bid, f) => { const k = String(f || '').replace(/^.*\//, '').replace(/\.jpg$/, ''); return LEG_BLOCO[bid]?.[k] || window.SALTOS_LEG?.[bid]?.[k] || LEG_F[k] || ''; };
+for (const [id, l] of Object.entries(window.SALTOS_INFO || {})) if (l.some(x => !x.aprovado)) MEIOS_SELO[id] = true;
+
+// ---------- cena 3D ----------
+const R = new THREE.WebGLRenderer({canvas: $('#gl'), antialias: true});
+R.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+const S = new THREE.Scene();
+const cam = new THREE.PerspectiveCamera(58, 1, .05, 60);
+cam.position.copy(VISTA0.cam);
+const ctl = new OrbitControls(cam, R.domElement);
+ctl.target.copy(VISTA0.alvo); controles(ctl); prendeNaCaixa(ctl, cam);   // medidas, controles e caixa: /sala3d/sala_comum.js (SEM PRATOS)
+const CAM0 = {p: cam.position.clone(), t: ctl.target.clone()};
+let volta = null;
+function vistaInicial() { volta = {p0: cam.position.clone(), t0: ctl.target.clone(), t: performance.now()}; }
+(function anda() {
+  requestAnimationFrame(anda); if (!volta) return;
+  const k = Math.min(1, (performance.now() - volta.t) / 900), e = 1 - Math.pow(1 - k, 3);
+  cam.position.lerpVectors(volta.p0, CAM0.p, e); ctl.target.lerpVectors(volta.t0, CAM0.t, e); if (k >= 1) volta = null;
+})();
+ctl.addEventListener('start', () => { volta = null; });
+R.domElement.addEventListener('dblclick', vistaInicial);
+document.getElementById('vista0').onclick = vistaInicial;
+
+S.add(new THREE.HemisphereLight(0xffffff, 0x202020, LUZ_SALA));
+const luz = new THREE.PointLight(0xffffff, 0, 0, 1.3); luz.position.copy(p(3.9, 1.6, 1.6)); S.add(luz);
+const comp = new EffectComposer(R); comp.addPass(new RenderPass(S, cam));
+const bloom = {strength: 0}; comp.addPass(new OutputPass());   // 10/12: sem bloom: imagens nítidas e mais leve
+
+// telas: mistura duas imagens/vídeos (troca suave)
+const vazia = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); vazia.needsUpdate = true;
+const U = {a: {value: vazia}, b: {value: vazia}, m: {value: 0}, luz: {value: 0}, branco: {value: 0}, tempo: {value: 0}, pulso: {value: 0}, nivel: {value: 0}, vivo: {value: 1}, nv: {value: vazia}, np: {value: -1}, nd: {value: 1}, av: {value: 0}, bv: {value: 0}, nvv: {value: 0}};
+const matTela = new THREE.ShaderMaterial({
+  uniforms: U, side: THREE.DoubleSide, toneMapped: false,
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  // 10/12 (usuária): as imagens e os vídeos aparecem como são, sem animação nem tratamento de cor por cima
+  fragmentShader: `uniform sampler2D a, b, nv; uniform float m, luz, branco, tempo, pulso, nivel, vivo, np, nd, av, bv, nvv; varying vec2 vUv;
+    // 11/12: o three r170 não decodifica sRGB em VideoTexture (o vídeo saía ~2x mais claro, estourado); decodifica aqui
+    vec4 le(sampler2D t, float v){ vec4 c = texture2D(t, vUv); return v > 0.5 ? sRGBTransferEOTF(c) : c; }
+    void main(){
+      vec4 c = mix(le(a, av), le(b, bv), m);
+      c.rgb = mix(c.rgb * luz, vec3(1.0), branco);
+      if (np >= 0.0) {       // navegação: a cena nova nasce na parede menor (B) e na cabeceira da mesa junto dela e avança pela sala
+        float x = 1.0 - vUv.x;      // no combinado, a Parede B e a ponta da mesa junto dela ficam à direita (x = 1)
+        float frente = np * 1.16 - 0.08 + 0.02 * sin(vUv.y * 9.0 + np * 5.0);
+        c = mix(le(nv, nvv), c, 1.0 - smoothstep(frente - 0.04, frente + 0.04, x));   // bordas em ordem (invertidas o GLSL não define)
+      }
+      gl_FragColor = c;
+      #include <colorspace_fragment>
+    }`,
+});
+// imagens: a versão leve (1024 px) das imagens que as telas mostram fica pronta na placa de vídeo desde o começo (arrastar não trava);
+// a versão nítida (2560 px) só das imagens em uso e da próxima cena, carregada quando a fita para (guarda as 10 usadas por último)
+// REGRA DOS PRATOS: imagens e vídeos com pratos em todos os modos; cada um com o ok_final da FINAL ANALISE, ou o par colado
+// *_provisorio (PHARMA 11/12: pode aparecer, sempre com o selo PROVISÓRIO; nunca recebe ok_final)
+const OKF = await fetch('../ok_final.json', {cache: 'no-store'}).then(r => r.ok ? r.json() : {}).catch(() => ({}));
+const PRATOS = await fetch('../pratos.json', {cache: 'no-store'}).then(r => r.ok ? r.json() : {}).catch(() => ({}));
+// os pares colados que a FINAL ANALISE confirmou fiéis fora dos pratos (trilha/provisorio.json): entram com o selo provisório
+const PROVL = await fetch('../provisorio.json', {cache: 'no-store'}).then(r => r.ok ? r.json() : {}).catch(() => ({}));
+const PR = new Map(), PROV_I = new Set();
+// 11/12 (PHARMA, a usuária viu mesa sem marcas: 'tá errado'): cena do roteiro SEMPRE com pratos; sem ok_final = PROVISÓRIO – em análise final
+for (const f of PRATOS.imagens || []) { PR.set(f, f); if (!(OKF.imagens || []).includes(f)) PROV_I.add(f); }
+window.__okCena = c => { const f = c + '.jpg'; return (OKF.imagens || []).includes(f) && !(OKF.veto || {})[f] && !REFACAO[c] && !REF_C.has(c) && !(typeof VETADA != 'undefined' && VETADA[c]); };   // cena aprovada (cartão verde; o vídeo reprovado tem o selo dele, não muda a cor da cena)
+window.__aprovada = f => PR.has(f) && !PROV_I.has(f) && !(typeof REFERENCIA != 'undefined' && REFERENCIA.has(f)) && !/^refacao_/.test(f);   // cena do roteiro com ok_final (borda verde)
+const imP = (sub, f) => PR.has(f) ? '../imagens-cenas-pratos/' + sub + PR.get(f) : '../imagens-cenas/' + sub + f;
+const tex = {}, nitida = {}, ordemN = [], falhouN = new Set();
+const prepTex = t => { t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 4; return t; };
+// só as imagens que aparecem (a imagem aprovada de cada cena, de quem sai e de quem entra), na ordem do jantar; uma que falhe não para as outras
+const fila = [...new Set([...P.blocos.flatMap(b => [b.cena, b.de, b.para]).filter(Boolean).flatMap(k => [fotoDe(k), fotoDe(k, 'ini'), fotoDe(k, 'fim')]).filter(Boolean), ...P.blocos.filter(b => b.tipo == 'trans').flatMap(b => meiosDe(b).map(x => x[1]))])];
+(async () => {
+  for (const f of fila) {
+    try { const t = prepTex(await new THREE.TextureLoader().loadAsync(imP('media/', f))); R.initTexture(t); tex[f] = t; }
+    catch (e) { console.warn('imagem leve não carregou:', f, e); }
+    await new Promise(r => setTimeout(r, 16));
+  }
+})();
+function usaN(f) { const i = ordemN.indexOf(f); if (i >= 0) ordemN.splice(i, 1); ordemN.push(f); }   // a usada agora vai para o fim da fila
+function podaN() {        // tira as menos usadas, nunca uma que está numa tela (U.a, U.b) ou na varredura (U.nv)
+  const presas = new Set([U.a.value, U.b.value, U.nv.value]);
+  for (let i = 0; ordemN.length > 10 && i < ordemN.length;) {
+    const f = ordemN[i], t = nitida[f];
+    if (presas.has(t)) { i++; continue; }
+    ordemN.splice(i, 1); if (t && t !== 1) t.dispose(); delete nitida[f];
+  }
+}
+function pedeN(f) {       // carrega a versão nítida e já sobe para a placa de vídeo (o primeiro quadro com ela não trava)
+  if (!f || f.startsWith('video:') || nitida[f] || falhouN.has(f)) return;
+  nitida[f] = 1;
+  new THREE.TextureLoader().loadAsync(imP('', f)).then(t => {
+    nitida[f] = prepTex(t); R.initTexture(t); usaN(f); podaN();
+  }, e => { delete nitida[f]; falhouN.add(f); console.warn('imagem nítida não carregou:', f, e); });
+}
+function texDe(f) {
+  if (f && f.startsWith('video:')) { const x = vid[f.slice(6)]; return x && x.usaS && x.s.readyState >= 2 ? x.ts : tex[f]; }
+  if (!f) return tex[f];
+  const n = nitida[f];
+  if (n && n !== 1) { usaN(f); return n; }
+  if (!arrastando) pedeN(f);
+  if (!tex[f]) pedeL(f);
+  return tex[f];
+}
+const pedindoL = new Set();
+function pedeL(f) {       // 11/12: a versão leve na hora (a sala troca no mesmo quadro em que a agulha passa)
+  if (!f || f.startsWith('video:') || tex[f] || pedindoL.has(f)) return;
+  pedindoL.add(f);
+  new THREE.TextureLoader().loadAsync(imP('media/', f)).then(t => { prepTex(t); R.initTexture(t); tex[f] = t; }, () => {}).finally(() => pedindoL.delete(f));
+}
+window.__telas = () => [U.a.value?.image?.src || U.a.value?.image?.currentSrc || '', U.b.value?.image?.src || ''];   // depuração: o que a sala mostra
+window.__esperado = () => quadroEm(tDe(agoraT())).a;
+// os 3 extras (Avulso): mesa SEM pratos, nem os pratos 3D
+const SEM_PRATOS_3D = (() => { const q = new URLSearchParams(location.search); return q.get('modo') == 'avulso' && (window.EXTRAS_IM || []).some(e => e.k == q.get('cena') && e.img); })();
+const vid = {};
+// jantar: o vídeo COM pratos de cada cena, se a SEM PRATOS já entregou (trilha/videos-cenas-pratos/<cena>.mp4)
+const COMPRATOS = new Map(), PROV_V = new Set(); window.__CP = COMPRATOS;   // arquivo -> caminho com pratos (ok_final, ou o par colado *_provisorio)
+// 11/12 (FINAL ANALISE): só entra o par com pratos que ela aprovou (ok_final) -> aprovados.json; o resto fica sem marcação
+for (const f of Object.values(VIDEOS)) {
+  // vídeo com pratos sempre que existir (sem ok_final = provisório); sem o par com pratos, nada de vídeo sem marcas: fica a imagem com pratos
+  // 11/12 (PHARMA, usuária 'sim'): loop reprovado volta como referência até o novo ter ok_final, com o selo 'REPROVADO – só referência'
+  if (VETO_VID.has(f) && !(OKF.videos || []).includes(f)) { if ((PRATOS.videos || []).includes(f)) { COMPRATOS.set(f, '../videos-cenas-pratos/' + f); REF_V.add(f); } continue; }
+  if ((PRATOS.videos || []).includes(f)) { COMPRATOS.set(f, '../videos-cenas-pratos/' + f); if (!(OKF.videos || []).includes(f)) PROV_V.add(f); }
+}
+for (const [k, f] of [...Object.entries(VIDEOS), ...VTRANS.map(x => [x[3], x[3]])]) {
+  if ((VETADA[k] || REFACAO[k]) && !REF_V.has(f)) continue;   // reprovada (usuária ou FINAL): nem provisório (o vídeo de referência entra, com selo)
+  if (!COMPRATOS.has(f)) continue;   // sem par com pratos: imagem parada com pratos + 'vídeo em produção'
+  const v = Object.assign(document.createElement('video'), {src: COMPRATOS.get(f), muted: true, loop: true, playsInline: true, preload: 'auto'});
+  const t = new THREE.VideoTexture(v); t.colorSpace = THREE.NoColorSpace; t.flipY = false;   // decodificado no shader (le)
+  // 11/12: o vídeo bom tem um quadro-chave só (sem pulo no loop), e pular nele demora até 2 s. Parado ou arrastando
+  // mostra a cópia leve (960x540, quadro-chave a cada 4), que pula na hora; tocando volta ao bom assim que ele chega no quadro
+  const s = Object.assign(document.createElement('video'), {src: v.src.replace(/([^/]+)$/, 'arrasto/$1'), muted: true, playsInline: true, preload: 'auto'});
+  const ts = new THREE.VideoTexture(s); ts.colorSpace = THREE.NoColorSpace; ts.flipY = false;
+  vid[k] = {v, t, s, ts}; tex['video:' + k] = t;
+}
+
+try {
+  const g = await new GLTFLoader().loadAsync('/sala3d/sala.glb');
+  for (const ob of [...g.scene.children]) {
+    if (/^(Teto|Ripa|Projetor)/.test(ob.name)) continue;
+    // REGRA DOS PRATOS (usuária, 11/12): as cenas do roteiro têm pratos em todos os modos; só os 3 extras não
+    if (/^Prato/.test(ob.name) && SEM_PRATOS_3D) continue;
+    S.add(ob);
+    if (ob.name.startsWith('TELA')) ob.traverse(m => { if (m.isMesh) m.material = matTela; });
+  }
+  await assentos(S);   // cadeiras 3 cm fora do tampo, nos 14 lugares do Kit
+} catch (e) { console.error(e); }
+
+// caixas: a caixa de verdade (preta), a frente acende com o volume dela e solta ondas para dentro da sala
+const SALA = {x: 7.94, y: 3.2};
+const corOuro = new THREE.Color(0xffd79a);
+const pontos = CX.map(c => {
+  const g = new THREE.Group(); g.position.copy(p(c.x, c.y, c.z));
+  g.lookAt(p(SALA.x / 2, SALA.y / 2, 1.2));            // virada para o meio da sala
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(.2, .32, .16), new THREE.MeshStandardMaterial({color: 0x0c0c0c, roughness: .45})));
+  const frente = new THREE.Mesh(new THREE.CircleGeometry(.065, 32), new THREE.MeshBasicMaterial({color: corOuro, transparent: true, opacity: .15}));
+  frente.position.z = .082; g.add(frente);
+  const ondas = [0, 1, 2].map(() => {
+    const o = new THREE.Mesh(new THREE.RingGeometry(.94, 1, 64),      // anel fino, de frente para a sala
+      new THREE.MeshBasicMaterial({color: corOuro, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending}));
+    o.position.z = .09; g.add(o); return o;
+  });
+  S.add(g);
+  return {frente, ondas};
+});
+// o centro do som: uma luz que anda pela sala para onde o som está mais forte
+const centro = new THREE.Mesh(new THREE.SphereGeometry(.045, 24, 16), new THREE.MeshBasicMaterial({color: 0xfff1d6, transparent: true, opacity: .9}));
+const halo = new THREE.Mesh(new THREE.SphereGeometry(.12, 24, 16), new THREE.MeshBasicMaterial({color: 0xffcf80, transparent: true, opacity: .22, depthWrite: false, blending: THREE.AdditiveBlending}));
+centro.add(halo); centro.visible = false;   // 10/12: a bola no meio da sala saiu (pedido da usuária); o caminho do som fica só na planta
+
+// nível de cada caixa medido na mixagem final, 20 vezes por segundo (trilha_niveis.py): 0 = -60 dB, 255 = -6 dB
+const NIV = new Uint8Array(await fetch('niveis.bin', {cache: 'no-store'}).then(r => r.arrayBuffer()));
+const NQ = NIV.length / CX.length;
+function niveisEm(t) {
+  const f = Math.max(0, Math.min(NQ - 1.001, t * 20)), i = Math.floor(f), u = f - i;
+  return CX.map((_, c) => (NIV[i * CX.length + c] * (1 - u) + NIV[(i + 1) * CX.length + c] * u) / 255 * 54 - 60);   // dB
+}
+
+// ---------- o que as telas mostram em cada momento ----------
+const ini = k => IM[k]?.ini;
+const fim = k => IM[k]?.fim || IM[k]?.ini;
+const suave = u => u * u * (3 - 2 * u);
+// 10/12 (roteiro5/FLUXO-VIDEOS.md): nenhuma fusão entre cenas. Os vídeos tocam a 1×, começam no início do bloco de loop
+// e repetem ciclos inteiros até o fim dele (o quadro 0 é a imagem aprovada, a mesma em que a transição começa).
+// Na ação a imagem aprovada fica parada (o vídeo espera nela). Sem vídeo: a imagem aprovada fica parada e troca em corte seco
+// no tempo forte da transição (b.troca).
+function meiosDe(b) {               // [[s no bloco, arquivo], ...] em ordem; 'T' = a troca (o ponto alto)
+  const l = MEIOS[b.id] || MEIOS[b.efeito] || [];
+  return l.map(([t, m]) => [t == 'T' ? (b.troca ?? b.dur / 2) : t, m == '@A' ? fotoDe(b.de, 'fim') : m == '@B' ? fotoDe(b.para, 'ini') : m + '.jpg']).sort((x, y) => x[0] - y[0]);
+}
+function videoEm(k, vt) {           // vídeo do loop da cena k, se já carregou: t = segundos desde o início do loop, na volta do vídeo
+  const x = vid[k], d = x?.v.duration;
+  if (!x || !d || x.v.readyState < 2 || !VCTX || VCTX.cena != k) return null;
+  vt[k] = {t: VCTX.s % d, r: 1};
+  return 'video:' + k;
+}
+window.__q = t => quadroEm(t);   // auditoria das transições (só leitura)
+function quadroEm(t) {
+  const b = P.blocos.find(x => t >= x.t0 && t < x.t0 + x.dur) || P.blocos.at(-1);
+  const u = Math.min(1, Math.max(0, (t - b.t0) / b.dur));
+  let a, c, m = 0, l = 1, w = 0; const vt = {};
+  if (b.tipo == 'acao' || b.tipo == 'loop') {
+    a = c = videoEm(b.cena, vt) || fotoDe(b.cena);
+    if (b.tipo == 'acao' && b.n == 1) l = Math.min(1, u * 3);        // o jantar começa no escuro
+  }
+  else if (b.tipo == 'final') { a = c = fotoDe(b.cena); l = Math.max(0, 1 - u * 1.25); }
+  else {
+    const tc = b.troca ?? b.dur / 2, s = t - b.t0;
+    a = c = s < tc ? fotoDe(b.de, 'fim') : fotoDe(b.para, 'ini');   // 11/12: transição = só quadros parados (nada do vídeo do loop vizinho)   // PROVISÓRIO: troca em corte até virem os vídeos de transição
+    // 11/12 (FINAL ANALISE): os quadros do meio aprovados entram na sequência, cada um no seu tempo (provisório até os vídeos):
+    // a cena que sai até o 1o meio, cada meio até o seguinte, e a cena que entra na metade do que sobra depois do último
+    const ms = meiosDe(b);
+    if (ms.length) {
+      const fimM = ms.at(-1)[0] + Math.max(1.5, (b.dur - ms.at(-1)[0]) / 2);
+      if (s < ms[0][0]) a = c = fotoDe(b.de, 'fim');
+      else if (s >= fimM) a = c = fotoDe(b.para, 'ini');
+      else for (const [tm, f] of ms) if (s >= tm && !/_falta\.jpg$/.test(f)) a = c = f;   // 11/12: quadro ainda sem imagem: só na fita; a sala segura o anterior
+    }
+    for (const [id, v0, v1, f] of VTRANS) {      // vídeo de transição: 1×, do quadro da cena que sai ao da que entra
+      const x = vid[f], d = x?.v.duration;
+      if (id == b.id && d && x.v.readyState >= 2 && s >= v0 && s < v0 + d) { a = c = 'video:' + f; vt[f] = {t: Math.min(d - .04, s - v0), r: 1}; }
+      else if (id == b.id && d && s >= v0 + d) a = c = fotoDe(b.para, 'ini');
+    }
+    // 11/12 (usuária): nas transições sem vídeo, só quadros parados (STORYBOARD): sem rampa de luz nem branco por código
+    if (false && b.efeito == 'volta') {                   // 11/12 roteiro: 'a luz baixa devagar' (o branco da rede vai ao escuro, depois o logo acende)
+      const e = x => x * x * (3 - 2 * x);
+      l = s < tc ? 1 - e(Math.min(1, s / tc)) : e(Math.min(1, (s - tc) / 2.5));
+    }
+    // 11/12 (usuária, via APRESENTAÇÃO): 'falta a cena tudo branco na revelacao' -> a sala toda branca volta (roteiro: as explosões viram luz branca)
+    if (b.efeito == 'explosao_branco') w = s < tc ? Math.pow(s / tc, 3) : Math.max(0, 1 - (s - tc) / 4);   // roteiro: a sala fica toda branca
+  }
+  return {b, a, c, m, l, w, vt};
+}
+
+// ---------- som: a trilha em blocos, numa linha do tempo de 60 min ----------
+// cada loop repete em voltas inteiras até preencher o tempo do prato; pular, pausar e arrastar fazem fade curto (nunca corte seco)
+const SAFARI = /^((?!chrome|android|crios|fxios).)*safari/i.test(navigator.userAgent) || /iP(hone|ad|od)/.test(navigator.userAgent);
+const SEIS = !SAFARI, PASTA = 'blocos-web/' + (SEIS ? '6/' : '2/'), EXT = SEIS ? '.webm' : '.m4a';
+let MIN = Math.max(20, Math.min(480, +Q.get('min') || 60));          // contínuo: duração do evento (min)
+const BASE_ATO = {O: 8, I: 12, II: 12, III: 15, IV: 13};                // a proporção dos atos (60 min)
+const SEGURA = 6 * 3600;                                                // jantar/avulso: o loop segura até 6 h
+// avulso: as 17 cenas combinadas com a cliente (SESSOES.md) e os 3 extras (em produção)
+const CENAS17 = [['logo', 'Logo e gota', ['logo', 'gota']], ['arco', 'Arco do Triunfo', ['paris_pontos']], ['opera', 'Ópera', ['opera']],
+  ['ponte', 'Pont Alexandre III', ['ponte']], ['vendome', 'Place Vendôme', ['vendome']], ['galeria', 'Galeria dos Espelhos', ['galeria']],
+  ['galhos', 'Galhos', ['galhos']], ['flores', 'Flores', ['flores']], ['jardim', 'Jardim completo', ['jardim']], ['lago', 'Lago', ['lago_vazio', 'lago']],
+  ['diamantes', 'Diamantes', ['diamantes']], ['cristais', 'Cristais', ['cristais']], ['rocha', 'Rocha com a fissura', ['rocha', 'fissura']],
+  ['explosoes', 'Explosões', ['explosoes']], ['rede', 'Esferas e cadeias', ['rede']], ['rede_cresce', 'Superfície espelhada', ['rede_cresce']],
+  ['logo_final', 'Volta ao logo', ['logo_final']]];
+// 11/12 (PHARMA, usuária: 'tem que fazer a trilha para os extras também'): os 3 extras SEM pratos (trilha_extras.py), cada um
+// um bloco de loop de 120 s circular que segura; imagem sem ok_final = PROVISÓRIO; sem imagem = '(imagem em produção)'
+const EXTRAS = window.EXTRAS_IM || [];
+const EXQ = MODO == 'avulso' ? EXTRAS.find(e => e.k == Q.get('cena') && e.img) : null;
+if (EXQ) {
+  const ult = P.blocos.at(-1);
+  if (!P.atos.some(a => a.id == 'X')) P.atos.push({id: 'X', n: 5, nome: 'Extras', prato: 'Sem pratos', carater: 'cenário extra', cor: '#b58fd9', t0: ult.t0 + ult.dur + 30, dur: 120});
+  P.blocos.push({id: EXQ.bloco, tipo: 'loop', ato: 'X', cena: EXQ.k, n: 1, dur: 120, t0: ult.t0 + ult.dur + 30});
+}
+const CENA_AV = EXQ ? [EXQ.k, EXQ.nome, [EXQ.k]] : (CENAS17.find(c => c[0] == Q.get('cena')) || CENAS17[0]);
+const TL = []; let TOTAL = 0;
+const temVideo = b => !!VIDEOS[b.cena];
+function repsAto(bs, seg) {          // voltas inteiras extras dos loops COM vídeo do ato para ele durar 'seg' s
+  // 11/12 (FINAL ANALISE): loop sem vídeo (imagem parada) fica com 1 volta; o tempo vai para os loops com vídeo do ato
+  const lp = bs.filter(b => b.tipo == 'loop' && temVideo(b)), reps = new Map(lp.map(b => [b, 0]));
+  let extra = seg - bs.reduce((s, b) => s + b.dur, 0);
+  for (let mudou = true; mudou;) {
+    mudou = false;
+    for (const b of lp) if (extra >= b.dur / 2) { reps.set(b, reps.get(b) + 1); extra -= b.dur; mudou = true; }
+  }
+  return reps;
+}
+const PROVISORIO = P.atos.filter(a => !P.blocos.some(b => b.ato == a.id && b.tipo == 'loop' && temVideo(b))).map(a => a.nome);
+function construir() {
+  TL.length = 0; TOTAL = 0;
+  const poe = (b, n, segura) => { const d = b.dur * (1 + n); TL.push({b, i: TL.length, tl0: TOTAL, dur: d, k: n, segura}); TOTAL += d; };
+  if (MODO == 'avulso') {             // a cena (ou o par de cenas) sozinha: do 1o bloco ao loop da última, que segura
+    const cs = CENA_AV[2], ix = P.blocos.map((b, i) => cs.includes(b.cena) || (b.tipo == 'trans' && cs.includes(b.de) && cs.includes(b.para)) ? i : -1).filter(i => i >= 0);
+    const fim = P.blocos.findIndex(b => b.tipo == 'loop' && b.cena == cs.at(-1));
+    for (let i = ix[0]; i <= fim; i++) { const b = P.blocos[i]; poe(b, i == fim ? Math.ceil(SEGURA / b.dur) : 0, i == fim); }
+    return;
+  }
+  // 11/12 (FINAL ANALISE): ato sem nenhum vídeo fica no mínimo; o tempo dele vai para os outros (proporcional), e o total
+  // bate com o tempo escolhido no tablet
+  const fator = MODO == 'continuo' ? MIN / 60 : 1, alvo = {}, minimo = {};
+  for (const a of P.atos) { const bs = P.blocos.filter(b => b.ato == a.id); minimo[a.id] = bs.reduce((s, b) => s + b.dur, 0); alvo[a.id] = BASE_ATO[a.id] * 60 * fator; }
+  const sem = P.atos.filter(a => PROVISORIO.includes(a.nome)), com = P.atos.filter(a => !PROVISORIO.includes(a.nome));
+  const sobra = sem.reduce((s, a) => s + alvo[a.id] - minimo[a.id], 0), base = com.reduce((s, a) => s + alvo[a.id], 0);
+  for (const a of sem) alvo[a.id] = minimo[a.id];
+  for (const a of com) alvo[a.id] += sobra * alvo[a.id] / base;
+  for (const a of P.atos) {
+    const bs = P.blocos.filter(b => b.ato == a.id);
+    const reps = repsAto(bs, alvo[a.id]);
+    const ult = bs.filter(b => b.tipo == 'loop').at(-1);
+    a.tl0 = TOTAL;
+    for (const b of bs) {
+      const segura = MODO == 'jantar' && b === ult;      // jantar: o último loop do ato espera o prato
+      poe(b, segura ? Math.ceil(SEGURA / b.dur) : (reps.get(b) || 0), segura);
+    }
+    a.tl1 = TOTAL;
+  }
+}
+construir();
+const segEm = T => TL.find(x => T < x.tl0 + x.dur) || TL.at(-1);
+// tempo da linha de 60 min -> tempo da trilha original (onde as imagens e os níveis estão)
+let VCTX = null;                   // a cena em vídeo agora e há quantos segundos o loop dela começou (quadro 0 = imagem aprovada)
+function tDe(T) {
+  const s = segEm(T), b = s.b, o = Math.max(0, T - s.tl0);
+  // 11/12 (nada parado): o vídeo do loop começa no início da ação (quadro 0 = a imagem aprovada) e segue 1× sem reiniciar
+  // pela ação, pelo loop e pela 1a metade da transição, até a troca (a troca ainda é provisória: corte, até virem os vídeos)
+  const comVideo = (x, c) => x && x.b.cena == c && VIDEOS[c];
+  VCTX = null;
+  if (b.tipo == 'acao' && TL[s.i + 1]?.b.tipo == 'loop' && comVideo(TL[s.i + 1], b.cena)) VCTX = {cena: b.cena, s: o};
+  else if (b.tipo == 'loop') VCTX = {cena: b.cena, s: (TL[s.i - 1]?.b.tipo == 'acao' && TL[s.i - 1].b.cena == b.cena ? TL[s.i - 1].dur : 0) + o};
+  else if (b.tipo == 'trans' && TL[s.i - 1]?.b.tipo == 'loop' && comVideo(TL[s.i - 1], b.de)) {
+    const L = TL[s.i - 1], A = TL[s.i - 2]?.b.tipo == 'acao' && TL[s.i - 2].b.cena == b.de ? TL[s.i - 2].dur : 0;
+    VCTX = {cena: b.de, s: A + L.dur + o};
+  }
+  if (b.tipo != 'loop') return b.t0 + Math.min(o, b.dur - 1e-3);
+  return b.t0 + (o % b.dur);
+}
+
+let ac, mestre, sessao = null, posT = 0, tocandoG = false, arrastando = false;
+function abre() {
+  if (ac) return;
+  ac = new (window.AudioContext || window.webkitAudioContext)({sampleRate: 48000});
+  mestre = ac.createGain();
+  if (!SEIS) { mestre.connect(ac.destination); return; }
+  mestre.channelCount = CX.length; mestre.channelCountMode = 'explicit'; mestre.channelInterpretation = 'discrete';
+  const sp = ac.createChannelSplitter(CX.length), mg = ac.createChannelMerger(2); mestre.connect(sp); mg.connect(ac.destination);
+  CX.forEach((c, i) => {             // 6 caixas -> fones/caixas do computador, cada uma no seu lado
+    const ang = (c.est + 1) * Math.PI / 4, gl = ac.createGain(), gr = ac.createGain();
+    gl.gain.value = Math.cos(ang) * Math.sqrt(2 / CX.length) * 1.15; gr.gain.value = Math.sin(ang) * Math.sqrt(2 / CX.length) * 1.15;
+    sp.connect(gl, i); sp.connect(gr, i); gl.connect(mg, 0, 0); gr.connect(mg, 0, 1);
+  });
+}
+const cache = new Map();          // arquivo -> {k, p}
+function carrega(nome, k) {
+  let x = cache.get(nome);
+  if (!x) {
+    // revalida no servidor (arquivo refeito aparece); erro HTTP vira erro; a promessa que falhou sai do cache (tenta de novo depois)
+    x = {k, p: fetch(PASTA + nome + EXT, {cache: 'no-cache'})
+      .then(r => { if (!r.ok) throw new Error(nome + EXT + ': HTTP ' + r.status); return r.arrayBuffer(); })
+      .then(a => ac.decodeAudioData(a))};
+    x.p.catch(() => { if (cache.get(nome) === x) cache.delete(nome); });
+    cache.set(nome, x);
+  }
+  return x.p;
+}
+// segmento de loop: a primeira passada (<id>_1); com N >= 1 repetições também a volta pura (<id>) e a cama longa (<id>_cama);
+// o fim de <id>_1 toca de novo na saída das repetições (elas terminam fundindo nele; o bloco seguinte continua dele)
+const arquivos = s => s.b.tipo != 'loop' ? [s.b.id] : s.k >= 1 ? [s.b.id + '_1', s.b.id, s.b.id + '_cama'] : [s.b.id + '_1'];
+// o que precisa estar pronto para começar a tocar em off (segundos dentro do segmento); o resto chega enquanto toca
+const precisa = (s, off) => s.b.tipo != 'loop' ? [s.b.id] : (off < s.b.dur || s.k < 1) ? [s.b.id + '_1'] :
+  off >= s.dur - SAIDA ? [s.b.id, s.b.id + '_cama', s.b.id + '_1'] : [s.b.id, s.b.id + '_cama'];
+const prepara = k => Promise.all(arquivos(TL[k]).map(f => carrega(f, k)));
+// guarda o bloco anterior e os 3 seguintes; a cama (120 s, pesada) só do bloco atual e dos 2 seguintes
+// (uma fonte já agendada segura o próprio buffer; a cama da página termina no fim do segmento)
+function limpa(k) { for (const [f, x] of cache) if (x.k < k - 1 || x.k > k + 3 || (f.endsWith('_cama') && (x.k < k || x.k > k + 2))) cache.delete(f); }
+
+// 11/12 (revisão das emendas). Entrada: a cama longa continua a da 1a passada amostra a amostra, então entra em ganho 1
+// exatamente no começo das repetições (a rampa de 1,5 s abria um buraco de 5 a 15 dB e estalava). Só o que chega atrasado
+// (decodificou depois da hora) sobe: a cama em CAMA_ATRASO s, a volta pura em ATRASO s.
+// Saída: nos últimos SAIDA s da última repetição a volta pura desce (1-u), a cama desce em potência constante (√(1-u²))
+// e o fim de <id>_1 sobe (u). Eventos e cama fina são os mesmos em <id> e <id>_1 (a soma deles não muda); só a cama longa
+// troca. No fim do segmento toca só o fim de <id>_1, e o bloco seguinte, recortado da trilha inteira, continua dele amostra
+// a amostra, com a cauda de cama que ele já traz: nada da página passa do fim (sem cama dobrada, sem degrau, sem estalo).
+const CAMA_ATRASO = 1.5, ATRASO = .05, SAIDA = 1.5;
+const camaNom = b => b.dur <= 10 ? 60 : 120;   // tamanho nominal da cama (s)
+// onde o som começa no buffer: o Opus de 6 canais leva 24 amostras a mais na frente (trilha_blocos_web.py). Um decodificador
+// que as mantém (ffmpeg; talvez o Firefox) entrega nominal + 24 e o som começa em 24/sr; um que as descarta entrega o tamanho
+// exato (começa em 0). FLAC e AAC/ALAC não têm essas 24 (começam em 0).
+function inicio(buf, nominal) { return SEIS && buf.length - Math.round(nominal * buf.sampleRate) == 24 ? 24 / buf.sampleRate : 0; }
+// período real de um arquivo de laço: o buffer decodificado inteiro (nunca b.dur por suposição); se o decodificador
+// acrescentou amostras (Opus/AAC), o laço fecha no tamanho nominal para não escorregar a cada volta
+function periodo(buf, nominal) {
+  const n = Math.round(nominal * buf.sampleRate), d = buf.length - n;
+  return d > 0 && d <= buf.sampleRate / 4 ? n / buf.sampleRate : buf.duration;
+}
+function liga(s, n, ...gs) {       // a fonte (e os ganhos que são só dela) se desliga e sai da lista quando acaba (não acumula nós)
+  n.onended = () => {
+    try { n.disconnect(); } catch (e) {}
+    for (const g of gs) try { g.disconnect(); } catch (e) {}
+    const i = s.fontes.indexOf(n); if (i >= 0) s.fontes.splice(i, 1);
+  };
+  s.fontes.push(n);
+}
+function umaVez(s, buf, nominal, quando, off, dur, g) {       // uma vez, de off (s do som) por dur s
+  const i = inicio(buf, nominal);
+  if (i + off >= buf.duration - 1e-3) return;
+  const n = ac.createBufferSource(); n.buffer = buf; n.connect(g || s.g);
+  n.start(quando, i + off, Math.min(dur, buf.duration - i - off)); if (g) liga(s, n, g); else liga(s, n);
+}
+function emLaco(s, buf, nominal, quando, r, fim, g, ...gs) {   // em laço, do ponto r (s desde o começo das repetições) até fim
+  const i = inicio(buf, nominal), L = periodo(buf, nominal);
+  const n = ac.createBufferSource(); n.buffer = buf; n.loop = true;
+  if (i > 0 || buf.length != Math.round(L * buf.sampleRate)) { n.loopStart = i; n.loopEnd = i + L; }
+  n.connect(g || s.g); n.start(quando, i + r % L); n.stop(fim); liga(s, n, ...gs);
+}
+function sobe(destino, t, r) {     // ganho que sobe de 0 a 1 em r s a partir de t, ligado em destino (r = 0: nenhum)
+  if (!(r > 0)) return null;
+  const g = ac.createGain(); g.gain.value = 0; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + r); g.connect(destino);
+  return g;
+}
+function agendaSeg(s, k, off) {
+  const sg = TL[k], b = sg.b, z = s.base + sg.tl0;          // z = o começo do segmento no relógio do áudio
+  // cada arquivo entra assim que fica pronto; se ficou pronto tarde, entra no ponto em que a música está agora (nunca atrasado)
+  const quando = (f, a0, a1, toca) => carrega(f, k).then(buf => {
+    if (sessao !== s) return;
+    const a = Math.max(a0, ac.currentTime + .02 - z);
+    if (a < a1) toca(buf, z + a, a, a > a0 + 1e-3);       // o último: entrou atrasado
+  }).catch(e => console.warn('som:', f, e));
+  if (b.tipo != 'loop') { quando(b.id, off, sg.dur, (buf, t, a) => umaVez(s, buf, b.dur, t, a, sg.dur - a)); return; }
+  if (off < b.dur) quando(b.id + '_1', off, b.dur, (buf, t, a) => umaVez(s, buf, b.dur, t, a, b.dur - a));   // primeira passada (com o rabo da cena anterior)
+  if (sg.k < 1) return;
+  // repetições: de b.dur até o fim do segmento (sempre um número inteiro de b.dur, termina no quadro A)
+  const o2 = Math.max(off, b.dur), fim = z + sg.dur;
+  // saída: de x0 (SAIDA s antes do fim) até o fim; se começou a tocar dentro dela, as curvas partem do ponto u3
+  const x0 = sg.dur - SAIDA, o3 = Math.max(off, x0), t3 = z + o3, u3 = (o3 - x0) / SAIDA, dx = Math.max(fim - t3, 1e-3);
+  const gv = ac.createGain(), gc = ac.createGain(); gv.connect(s.g); gc.connect(s.g);
+  gv.gain.setValueAtTime(1 - u3, t3); gv.gain.linearRampToValueAtTime(0, t3 + dx);
+  const cv = new Float32Array(65); for (let j = 0; j <= 64; j++) { const u = u3 + (1 - u3) * j / 64; cv[j] = Math.sqrt(Math.max(0, 1 - u * u)); }
+  gc.gain.setValueCurveAtTime(cv, t3, dx);
+  quando(b.id, o2, sg.dur, (buf, t, a, tarde) => {          // a volta pura: eventos + cama fina
+    const ge = sobe(gv, t, tarde ? ATRASO : 0);
+    if (ge) emLaco(s, buf, b.dur, t, a - b.dur, fim, ge, ge, gv); else emLaco(s, buf, b.dur, t, a - b.dur, fim, gv, gv);
+  });
+  quando(b.id + '_cama', o2, sg.dur, (buf, t, a, tarde) => {    // a cama longa: continua a da primeira passada, em ganho 1
+    const ge = sobe(gc, t, tarde ? CAMA_ATRASO : 0);
+    if (ge) emLaco(s, buf, camaNom(b), t, a - b.dur, fim, ge, ge, gc); else emLaco(s, buf, camaNom(b), t, a - b.dur, fim, gc, gc);
+  });
+  quando(b.id + '_1', o3, sg.dur, (buf, t, a) => {          // o fim da primeira passada, subindo até ser o único no fim
+    const g = ac.createGain(), u = Math.max(0, Math.min(1, (a - x0) / SAIDA));
+    g.gain.value = u; g.gain.setValueAtTime(u, t); g.gain.linearRampToValueAtTime(1, t + Math.max(fim - t, 1e-3)); g.connect(s.g);
+    umaVez(s, buf, b.dur, t, b.dur - (sg.dur - a), sg.dur - a, g);
+  });
+}
+function larga(s) { if (s && sessao === s) { paraSessao(); tocandoG = false; icone(false); } }
+async function tocaDe(T) {
+  let s = null;
+  try {
+    abre();
+    T = Math.max(0, Math.min(TOTAL - .5, T)); posT = T;
+    paraSessao(); tocandoG = false;
+    s = {g: ac.createGain(), fontes: [], base: null, ini: null}; s.g.gain.value = 0; s.g.connect(mestre); sessao = s; icone(true);   // mudo até a entrada
+    await ac.resume();
+    if (sessao !== s || usuario) return larga(s);          // pausou ou começou a arrastar enquanto o áudio acordava
+    const k = TL.indexOf(segEm(T)), off = T - TL[k].tl0;
+    await Promise.all(precisa(TL[k], off).map(f => f.endsWith('_cama') ? carrega(f, k).catch(() => null) : carrega(f, k)));   // sem a cama ainda toca
+    if (sessao !== s || usuario) return larga(s);          // idem, durante a decodificação
+    const agora = ac.currentTime + .06;
+    s.base = agora - T; s.ini = agora; s.prox = k + 1;
+    s.g.gain.setValueAtTime(0, agora); s.g.gain.linearRampToValueAtTime(1, agora + .4);    // entra suave
+    agendaSeg(s, k, off);
+    tocandoG = true;
+  } catch (e) { console.error(e); larga(s); }
+}
+function paraSessao() {
+  const s = sessao; sessao = null; if (!s) return;
+  const a = ac.currentTime, v = s.ini == null ? 0 : Math.max(0, Math.min(1, (a - s.ini) / .4));   // o valor real da entrada (0 nos primeiros 60 ms)
+  s.g.gain.cancelScheduledValues(a); s.g.gain.setValueAtTime(v, a); s.g.gain.linearRampToValueAtTime(0, a + .35);   // sai suave
+  setTimeout(() => { s.fontes.slice().forEach(f => { try { f.stop(); } catch (e) {} }); try { s.g.disconnect(); } catch (e) {} }, 500);
+}
+function refazTL(muda) {          // muda() altera a linha do tempo; o som continua sem emenda
+  const T = agoraT(), cur = segEm(T), k = TL.indexOf(cur), off = T - cur.tl0;
+  muda(k, off);
+  const s = sessao;
+  if (s && tocandoG && s.base != null) {
+    const n = {g: ac.createGain(), fontes: [], base: s.base + (cur.tl0 - TL[k].tl0), ini: ac.currentTime, prox: k + 1};
+    const t0 = ac.currentTime + .15, X = .6;
+    n.g.connect(mestre); n.g.gain.setValueAtTime(0, ac.currentTime); n.g.gain.setValueAtTime(0, t0); n.g.gain.linearRampToValueAtTime(1, t0 + X);
+    s.g.gain.cancelScheduledValues(ac.currentTime); s.g.gain.setValueAtTime(1, t0); s.g.gain.linearRampToValueAtTime(0, t0 + X);
+    sessao = n; agendaSeg(n, k, Math.max(0, ac.currentTime - n.base - TL[k].tl0));
+    setTimeout(() => { s.fontes.slice().forEach(f => { try { f.stop(); } catch (e) {} }); try { s.g.disconnect(); } catch (e) {} }, (X + .5) * 1000);
+  } else posT = TL[k].tl0 + Math.min(off, TL[k].dur - .5);
+  montaCartoes(); medir();
+}
+function reempilha() { TOTAL = 0; for (const x of TL) { x.tl0 = TOTAL; TOTAL += x.dur; } window.SOM && (window.SOM.TOTAL = TOTAL); }
+// jantar: o prato chegou. O loop que segura (o atual ou o próximo) termina na primeira volta inteira com folga de 8 s
+// jantar e avulso: nunca o total (horas de espera); o tempo do prato atual, ou quanto já espera o prato
+function relogio(T) {
+  const sg = segEm(T);
+  if (MODO == 'avulso') return mmss(T);
+  if (sg.segura && T - sg.tl0 >= sg.b.dur) return 'aguardando o prato · ' + mmss(T - sg.tl0 - sg.b.dur);
+  const a = P.atos.find(x => x.id == sg.b.ato);
+  return 'prato ' + (P.atos.indexOf(a) + 1) + ' · ' + mmss(T - a.tl0);
+}
+function proximoPrato() {
+  refazTL((k, off) => {
+    let h = k; while (h < TL.length && !TL[h].segura) h++;
+    if (h >= TL.length) return;
+    const sg = TL[h], o = h == k ? off : 0;
+    sg.k = Math.max(0, Math.ceil((o + 8) / sg.b.dur) - 1); sg.dur = sg.b.dur * (1 + sg.k); sg.segura = false;
+    reempilha();
+  });
+}
+// contínuo: o tempo do evento mudou no meio; os loops daqui para a frente esticam ou encurtam (voltas inteiras)
+function novoTempo(min) {
+  MIN = min;
+  refazTL((k, off) => {
+    const velho = TL.map(x => x.k);
+    construir();
+    for (let i = 0; i <= k; i++) { TL[i].k = velho[i]; TL[i].dur = TL[i].b.dur * (1 + velho[i]); }   // o que já passou não muda
+    if (TL[k].dur < off + 8) { const b = TL[k].b; TL[k].k = Math.ceil((off + 8) / b.dur) - 1; TL[k].dur = b.dur * (1 + TL[k].k); }
+    reempilha();
+  });
+}
+function pausar() { posT = agoraT(); tocandoG = false; paraSessao(); icone(false); }
+const agoraT = () => sessao && tocandoG && sessao.base != null ? Math.max(0, ac.currentTime - sessao.base) : posT;
+function vigia() {                 // agenda o próximo bloco uns segundos antes, e carrega o seguinte
+  const s = sessao; if (!s || !tocandoG || s.base == null) return;
+  const T = Math.max(0, ac.currentTime - s.base);
+  if (T >= TOTAL - .05) { pausar(); posT = 0; return; }
+  while (s.prox < TL.length && TL[s.prox].tl0 - T < 6) { agendaSeg(s, s.prox, 0); s.prox++; }
+  if (s.prox < TL.length && TL[s.prox].tl0 - T < 20) prepara(s.prox).catch(() => {});   // com a volta e a cama, se ele repete
+  limpa(TL.indexOf(segEm(T)));
+}
+setInterval(vigia, 250);
+
+// ---------- controles ----------
+const icone = toca => $('#ic').setAttribute('d', toca ? 'M6 4h4.5v16H6zM13.5 4H18v16h-4.5z' : 'M6 3.5v17l15-8.5z');
+const mmss = x => Math.floor(x / 60) + ':' + String(Math.floor(x % 60)).padStart(2, '0');
+$('#play').onclick = () => (tocandoG || sessao) ? pausar() : tocaDe(posT);   // também cancela um começo que ainda está carregando
+// cartões: cada cena (ação + loop) é um cartão LOOP; cada passagem é um cartão TRANSIÇÃO.
+// a linha branca do meio é o agora: arrastar a fileira (dedo, mouse ou trackpad) escolhe o momento; ela desliza com embalo
+const rolo = $('#rolo'), CT = $('#cartoes');
+const CARTS = [];
+const esq = document.createElement('div'), dir = document.createElement('div'); esq.className = dir.className = 'esp';
+function seloDe(bs) {          // um selo por cartão: [classe, texto]
+  const b = bs[0];
+  if (b.tipo == 'trans') {
+    const qs = quadrosDe([b]);
+    // 11/12 (PHARMA): transição = falta de quadro -> PROVISÓRIO (amarelo); o vermelho REPROVADO só no bloco do vídeo reprovado
+    const vt = VTRANS.find(x => x[0] == b.id);
+    return vt && (OKF.videos || []).includes(vt[3]) && !LOGO_PROV(b.id) ? ['ok', 'APROVADO'] : ['prov', 'PROVISÓRIO'];
+  }
+  const k = b.cena, vf = VIDEOS[k], f = fotoDe(k);
+  if (b.ato == 'X') { const e = EXTRAS.find(e => e.k == k); return e?.ref ? ['ref', 'REPROVADO – só referência'] : e?.ok ? ['ok', 'APROVADO'] : ['prov', 'PROVISÓRIO']; }
+  if (REF_V.has(vf) || REF_C.has(k) || REFERENCIA.has(f)) return ['ref', 'REPROVADO – só referência'];   // igual ao rótulo: o vídeo de referência toca
+  if (REFACAO[k] || REFACAO[VETADA[k]] || /^refacao_/.test(f || '')) return ['ref', 'REPROVADO – só referência'];
+  const imOk = f && PR.has(f) && !PROV_I.has(f), vOk = !vf || (OKF.videos || []).includes(vf);
+  return imOk && vOk && !bs.some(x => LOGO_PROV(x.id)) ? ['ok', 'APROVADO'] : ['prov', 'PROVISÓRIO'];
+}
+const ROMANO = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
+function montaCartoes() {
+CARTS.length = 0; CT.innerHTML = '';
+for (let i = 0; i < TL.length;) {
+  const b = TL[i].b, tr = b.tipo == 'trans';
+  let j = i; if (!tr) while (j + 1 < TL.length && TL[j + 1].b.tipo != 'trans' && TL[j + 1].b.cena == b.cena) j++;
+  const a = P.atos.find(x => x.id == b.ato), el = document.createElement('div'), bs = TL.slice(i, j + 1).map(x => x.b);
+  const dur = TL[j].tl0 + TL[j].dur - TL[i].tl0, sl = seloDe(bs);
+  el.className = 'cart' + (tr ? ' trans' : ''); el.style.setProperty('--c', a.cor);
+  if (tr) {
+    const qs = quadrosDe([b]), SL = window.SALTOS_LEG?.[b.id] || {}, nm = (q, n) => n == 0 ? nomeCena(b.de) + (SL['@A'] ? ' → ' + SL['@A'] : '') : n == qs.length - 1 ? (SL['@B'] ? SL['@B'].replace(' · falta quadro', '') + ' → ' : '') + nomeCena(b.para) + (SL['@B'] ? ' · falta quadro' : '') : (window.legDe?.(b.id, q.f) || 'quadro do meio' + (qs.length > 3 ? ' ' + n : '')) + (/_prov\.jpg$/.test(q.f) || window.PROV_F?.has(String(q.f).replace(/^.*\//, '').replace(/\.jpg$/, '')) ? (window.VET_F?.has(String(q.f).replace(/^.*\//, '').replace(/\.jpg$/, '')) ? ' · VETADA, provisória' : ' · provisória') : '');   // 11/12: quadro da prévia antiga
+    el.innerHTML = `<div class="cab"><span class="tit">Transição · ${mmss(dur)}</span><span class="selo ${sl[0]}">${sl[1]}</span></div><div class="tira">` + qs.map((q, n) => (n ? '<span class="seta">→</span>' : '') +
+      `<div class="q"><div class="qd" data-f="${q.f}" style="background-image:url(${imP('mini/', q.f)})"><b>${n + 1}</b></div><span title="${/^refacao_/.test(q.f) ? 'em refação' : ''}"${/VETADA/.test(nm(q, n)) ? ' style="color:#ff6b5e;font-weight:600"' : ''}>${/^refacao_/.test(q.f) ? 'em refação' : nm(q, n)}</span></div>`).join('') + '</div>';
+  } else {
+    const f = fotoDe(b.cena), temV = bs.some(x => x.tipo == 'loop' && COMPRATOS.has(VIDEOS[x.cena]));
+    const vu = temV && COMPRATOS.get(VIDEOS[b.cena]);
+    el.innerHTML = `<div class="cab"><span class="tit">${temV ? 'Loop · vídeo' : 'Imagem parada'}</span><span class="selo ${sl[0]}">${sl[1]}</span></div>` +
+      `<div class="qd${temV ? ' v' : ''}" data-f="${f || ''}" data-c="${b.cena || ''}" style="${f ? `background-image:url(${imP('mini/', f)})` : ''}">${vu ? `<video class="vc" muted loop playsinline preload="none" data-src="${vu.replace(/([^/]+)$/, 'arrasto/$1')}" poster="${imP('mini/', f)}"></video>` : ''}</div><div class="leg"><span>${nomeCena(b.cena)}</span><em>${MODO == 'avulso' ? '' : mmss(dur)}</em></div>` +
+      (TL[j].segura && MODO == 'jantar' ? '<b class="esp-prato">ESPERA O PRATO</b>' : '');
+  }
+  el.insertAdjacentHTML('beforeend', '<button class="abre" title="ver os quadros">⤢</button>');
+  let g = CT.querySelector(`.grupo[data-ato="${b.ato}"] .fila`);
+  if (!g) {
+    const gr = document.createElement('div'), na = P.atos.indexOf(a);
+    gr.className = 'grupo'; gr.dataset.ato = b.ato; gr.style.setProperty('--c', a.cor);
+    gr.innerHTML = `<h3><small>${b.ato == 'X' ? 'Extras' : 'Ato ' + (ROMANO[na] || na + 1)}</small>${a.nome}</h3><div class="fila"></div>`; CT.append(gr); g = gr.querySelector('.fila');
+  }
+  g.append(el); el._bl = bs;
+  CARTS.push({el, t0: TL[i].tl0, t1: TL[j].tl0 + TL[j].dur, ato: b.ato});
+  i = j + 1;
+}
+CT.prepend(esq); CT.append(dir);
+}
+montaCartoes();
+// cartões de loop com vídeo: o vídeo leve (arrasto/) toca mudo na fita enquanto o cartão está visível
+{ const io = new IntersectionObserver(es => { for (const e of es) { const v = e.target; if (e.isIntersecting) { if (!v.src) v.src = v.dataset.src; v.play().catch(() => {}); } else v.pause(); } }, {root: rolo, threshold: .35});
+  CT.querySelectorAll('video.vc').forEach(v => io.observe(v)); }
+let MEIO = 0;
+function medir() {
+  MEIO = rolo.clientWidth / 2; esq.style.width = dir.style.width = (MEIO - 8) + 'px';
+  for (const c of CARTS) { c.x0 = c.el.offsetLeft; c.w = c.el.offsetWidth; }
+}
+// redimensionar recoloca a fita no agora; progX marca que fui eu que rolei (senão o evento scroll pausava e recomeçava o som)
+medir(); addEventListener('resize', () => { medir(); progX = xDeT(agoraT()); rolo.scrollLeft = progX; progX = rolo.scrollLeft; });
+function xDeT(T) {        // tempo -> posição da fileira (o momento fica sob a linha do meio)
+  let c = CARTS.find(c => T < c.t1) || CARTS.at(-1);
+  const u = Math.max(0, Math.min(1, (T - c.t0) / (c.t1 - c.t0)));
+  return c.x0 + u * c.w - MEIO;
+}
+function tDeX(x) {        // posição -> tempo (o vão entre cartões leva ao começo do seguinte)
+  const m = x + MEIO;
+  for (const c of CARTS) { if (m < c.x0) return c.t0; if (m <= c.x0 + c.w) return c.t0 + (m - c.x0) / c.w * (c.t1 - c.t0); }
+  return TOTAL;
+}
+// arrastar: toque usa a rolagem nativa; mouse arrasta com embalo; roda do mouse também anda
+let usuario = false, tocavaAntes = false, fimRol = 0, vel = 0, embalo = 0, progX = -1, segura = false;   // segura: mouse ou dedo ainda na fita
+function comecaUsuario() {
+  if (!usuario) { usuario = true; arrastando = true; tocavaAntes = tocandoG || !!sessao; if (tocavaAntes) pausar(); }   // conta também um começo carregando
+  clearTimeout(fimRol);
+}
+function terminaUsuario() {
+  clearTimeout(fimRol);
+  fimRol = setTimeout(() => {
+    if (segura || !usuario) return;      // ainda segurando: quem solta chama de novo; um clique ou toque parado não pausa nem recomeça
+    usuario = false; arrastando = false; rolo.classList.remove('arrasta'); posT = tDeX(rolo.scrollLeft); if (tocavaAntes) tocaDe(posT);
+  }, 180);
+}
+rolo.addEventListener('scroll', () => {
+  if (Math.abs(rolo.scrollLeft - progX) < 1) return;        // fui eu que rolei (tocando)
+  comecaUsuario(); posT = tDeX(rolo.scrollLeft); terminaUsuario();
+}, {passive: true});
+rolo.addEventListener('wheel', e => {   // roda vertical: a fita desliza suave até o alvo (sem degraus); trackpad lateral fica nativo
+  if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+  e.preventDefault();
+  const k = e.deltaMode == 1 ? 40 : e.deltaMode == 2 ? rolo.clientWidth : 1, max = rolo.scrollWidth - rolo.clientWidth;
+  rodaAlvo = Math.max(0, Math.min(max, (rodaAlvo ?? rolo.scrollLeft) + e.deltaY * k));
+  if (!rodaRaf) rodaRaf = requestAnimationFrame(rodaPasso);
+}, {passive: false});
+let rodaAlvo = null, rodaRaf = 0;
+function rodaPasso() {
+  const d = rodaAlvo - rolo.scrollLeft;
+  if (rodaAlvo == null || Math.abs(d) < .5) { if (rodaAlvo != null) rolo.scrollLeft = rodaAlvo; rodaAlvo = null; rodaRaf = 0; return; }
+  rolo.scrollLeft += d * .2; rodaRaf = requestAnimationFrame(rodaPasso);
+}
+rolo.addEventListener('pointerdown', () => { rodaAlvo = null; cancelAnimationFrame(rodaRaf); rodaRaf = 0; }, true);
+rolo.addEventListener('dragstart', e => e.preventDefault());
+rolo.addEventListener('selectstart', e => e.preventDefault());
+// toque: a rolagem nativa move a fita (o evento scroll começa o arraste); o dedo na fita segura o fim
+const toque = e => { segura = e.touches.length > 0; if (!segura && usuario) terminaUsuario(); };
+rolo.addEventListener('touchstart', toque, {passive: true}); rolo.addEventListener('touchend', toque, {passive: true}); rolo.addEventListener('touchcancel', toque, {passive: true});
+let px0 = 0, sx0 = 0, mov = 0, hist = [], pega = null;       // pega: o mouse (botão esquerdo) que segura a fita
+rolo.addEventListener('pointerdown', e => {
+  if (e.pointerType != 'mouse') { if (e.pointerType == 'pen') segura = true; return; }
+  if (e.button !== 0) return;                                 // só o botão esquerdo arrasta
+  cancelAnimationFrame(embalo); try { rolo.setPointerCapture(e.pointerId); } catch (_) {} rolo.classList.add('arrasta');
+  pega = e.pointerId; segura = true;
+  px0 = e.clientX; sx0 = rolo.scrollLeft; mov = 0; hist = [[performance.now(), e.clientX]];
+});
+rolo.addEventListener('pointermove', e => {
+  if (e.pointerId !== pega) return;
+  if (!(e.buttons & 1)) { soltaMouse(e); return; }            // o botão foi solto sem pointerup (fora da janela)
+  mov = Math.max(mov, Math.abs(e.clientX - px0));
+  if (mov <= 6) return;                                       // só depois de 6 px vira arraste (clique parado não pausa)
+  comecaUsuario();
+  rolo.scrollLeft = sx0 - (e.clientX - px0);
+  hist.push([performance.now(), e.clientX]); if (hist.length > 6) hist.shift();
+});
+function soltaMouse(e) {
+  if (e.pointerId !== pega) { if (e.pointerType == 'pen' && e.type != 'lostpointercapture') { segura = false; if (usuario) terminaUsuario(); } return; }
+  pega = null; segura = false;                                // solta uma vez só (pointerup, pointercancel ou lostpointercapture)
+  try { if (rolo.hasPointerCapture(e.pointerId)) rolo.releasePointerCapture(e.pointerId); } catch (_) {}
+  rolo.classList.remove('arrasta');
+  if (mov <= 6) { if (usuario) terminaUsuario(); return; }   // só arrastar navega
+  const [t0, x0] = hist[0], [t1, x1] = hist.at(-1); vel = t1 > t0 ? Math.max(-40, Math.min(40, -(x1 - x0) / (t1 - t0) * 16.7)) : 0;   // px por quadro (com limite)
+  const passo = () => {         // embalo: desacelera como a rolagem do celular
+    vel *= .94; rolo.scrollLeft += vel;
+    if (Math.abs(vel) > .4) { embalo = requestAnimationFrame(passo); comecaUsuario(); terminaUsuario(); } else terminaUsuario();
+  };
+  embalo = requestAnimationFrame(passo);
+}
+rolo.addEventListener('pointerup', soltaMouse); rolo.addEventListener('pointercancel', soltaMouse); rolo.addEventListener('lostpointercapture', soltaMouse);
+// ---------- 11/12: ver os quadros em tela cheia (clique num cartão); desliza de um quadro ao outro, sem fusão nem corte ----------
+var NOME_CENA = null;   // var + function: montaCartoes (mais acima) já usa
+function nomeCena(k) {
+  if (!NOME_CENA) { NOME_CENA = {logo: 'Logo', gota: 'Gota', paris_pontos: 'Paris em pontos', paris_foto: 'Paris', lago_vazio: 'Lago vazio', lago: 'Lago',
+    rocha: 'Rocha', fissura: 'Fissura', rede: 'Esferas e cadeias', rede_cresce: 'Superfície líquida espelhada', logo_final: 'A gota volta ao logo', halo: 'Halo nos pratos · a luz baixa'}; for (const c of CENAS17) for (const x of c[2]) NOME_CENA[x] = NOME_CENA[x] || c[1]; for (const e of EXTRAS) NOME_CENA[e.k] = e.nome; }
+  return NOME_CENA[k] || k;
+}
+function quadrosDe(bs) {
+  const L = [], add = (f, r) => { if (f && (!L.length || L.at(-1).f != f || L.at(-1).v)) L.push({f, r, ref: REFERENCIA.has(f) || REFERENCIA.has(String(f).replace(/^.*\//, ''))}); };
+  for (const b of bs) {
+    if (b.tipo == 'trans') { add(fotoDe(b.de, 'fim'), 'sai · ' + nomeCena(b.de)); for (const [, f] of meiosDe(b)) add(f, window.legDe?.(b.id, f) || 'quadro do meio'); add(fotoDe(b.para, 'ini'), 'entra · ' + nomeCena(b.para)); }
+    else {
+      const vf = VIDEOS[b.cena], vu = vf && COMPRATOS.get(vf);
+      if (vu && !L.length) L.push({f: fotoDe(b.cena), v: vu, ref: REF_V.has(vf), r: nomeCena(b.cena) + ' · vídeo em loop'});
+      add(fotoDe(b.cena), nomeCena(b.cena) + (vu ? ' · quadro parado' : ''));
+    }
+  }
+  return L;
+}
+const LB = $('#lb'), PISTA = LB.querySelector('.pista'), FUNDO = $('#lbFundo');
+const lbW = () => LB.clientWidth || innerWidth;
+FUNDO.addEventListener('click', () => lbFecha());
+let lbQ = [], lbI = 0, lbX = 0;
+var lbVai = function (i, anda = true) {
+  lbI = Math.max(0, Math.min(lbQ.length - 1, i)); LB.style.setProperty('--lw', lbW() + 'px');
+  PISTA.classList.toggle('anda', anda); PISTA.style.transform = `translate3d(${-lbI * lbW()}px,0,0)`;
+  LB.querySelector('.topo em').textContent = lbQ.length > 1 ? (lbI + 1) + ' / ' + lbQ.length : '';
+  LB.querySelector('.topo span').textContent = lbQ[lbI].r;
+  LB.querySelectorAll('.pontos i').forEach((x, k) => x.classList.toggle('on', k == lbI));
+  LB.querySelector('.ant').hidden = lbI == 0; LB.querySelector('.prox').hidden = lbI == lbQ.length - 1;
+  PISTA.querySelectorAll('video').forEach((v, k) => { const fig = v.parentElement, i = [...PISTA.children].indexOf(fig); if (i == lbI && LB.classList.contains('on')) v.play().catch(() => {}); else v.pause(); });
+  const tm = LB.querySelector('.tipoM'); tm.textContent = lbQ[lbI].v ? '▶ VÍDEO' : 'IMAGEM'; tm.classList.toggle('vid', !!lbQ[lbI].v);
+  const sp = LB.querySelector('.topo span'); sp.classList.toggle('ref', !!lbQ[lbI].ref); if (lbQ[lbI].ref) sp.textContent = 'REPROVADO – só referência · ' + lbQ[lbI].r;
+  for (const k of [lbI - 1, lbI, lbI + 1]) {                  // a imagem grande só do quadro visível e dos vizinhos (leve)
+    const im = PISTA.children[k]?.firstChild;
+    if (im && im.tagName == 'IMG' && !im.dataset.cheia) { im.dataset.cheia = 1; const g = new Image(); g.onload = () => { im.src = g.src; }; g.src = imP('', lbQ[k].f); }
+  }
+};
+function lbAbre(card) {
+  lbQ = quadrosDe(card._bl || []); if (!lbQ.length) return;
+  const b0 = card._bl[0], tr = b0.tipo == 'trans';
+  LB.querySelector('.topo h2').textContent = tr ? nomeCena(b0.de) + ' → ' + nomeCena(b0.para) : nomeCena(b0.cena);
+  PISTA.innerHTML = lbQ.map(q => q.v ? `<figure><video src="${q.v}" poster="${imP('media/', q.f)}" muted loop playsinline preload="metadata" draggable="false"></video></figure>`
+    : `<figure><img src="${imP('media/', q.f)}" alt="" draggable="false"></figure>`).join('');
+  LB.querySelector('.pontos').innerHTML = lbQ.length > 1 ? lbQ.map(q => `<i style="background-image:url(${imP('mini/', q.f)})"></i>`).join('') : '';
+  LB.querySelectorAll('.pontos i').forEach((x, k) => x.onclick = () => lbVai(k));
+  const G = LB.querySelector('.grade');
+  G.innerHTML = lbQ.map((q, k) => `<figure data-k="${k}" class="${q.v ? 'vid' : 'imgq'}"><img src="${imP('media/', q.f)}" alt="" draggable="false" loading="lazy"><figcaption><b>${k + 1}</b>${q.r}</figcaption></figure>`).join('');
+  LB.querySelector('.todos').hidden = lbQ.length < 2;
+  FUNDO.classList.add('on'); LB.classList.add('on'); lbVai(0, false);
+  if (lbQ.length > 1 && !lbQ[0].v) lbGrade();
+  requestAnimationFrame(() => LB.classList.add('aberto'));
+}
+function lbGrade() {                       // volta à grade com todos os quadros
+  if (typeof zZera == 'function') zZera();
+  PISTA.querySelectorAll('video').forEach(v => v.pause());
+  LB.classList.add('emGrade'); LB.querySelector('.tipoM').textContent = ''; LB.querySelector('.tipoM').className = 'tipoM';
+  LB.querySelector('.topo span').textContent = lbQ.length + ' quadros · clique num para ampliar';
+  LB.querySelector('.topo em').textContent = '';
+}
+function lbUm(k, de) {                       // da grade para um quadro só: ele cresce do lugar onde estava na grade
+  LB.classList.remove('emGrade'); lbVai(k, false);
+  const im = PISTA.children[k]?.firstChild; if (!im || !de) return;
+  const a = de.getBoundingClientRect(), b = im.getBoundingClientRect(); if (b.width < 10 || a.width < 10) return;
+  im.style.transition = 'none'; im.style.transformOrigin = '0 0';
+  im.style.transform = `translate3d(${a.left - b.left}px,${a.top - b.top}px,0) scale(${a.width / b.width})`;
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    im.style.transition = 'transform .48s cubic-bezier(.22, .9, .24, 1)'; im.style.transform = '';
+    setTimeout(() => { if (!im.style.transform) { im.style.transition = ''; im.style.transformOrigin = ''; } }, 520);
+  }));
+}
+const lbVolta = () => lbQ.length > 1 && !LB.classList.contains('emGrade') ? lbGrade() : lbFecha();
+LB.querySelector('.grade').addEventListener('click', e => { const f = e.target.closest('figure'); if (f) lbUm(+f.dataset.k, f.querySelector('img')); else if (e.target.classList.contains('grade')) lbFecha(); });
+LB.querySelector('.todos').onclick = () => lbGrade();
+var lbFecha = function () {
+  PISTA.querySelectorAll('video').forEach(v => v.pause());
+  LB.classList.remove('on', 'aberto', 'emGrade');
+  FUNDO.classList.remove('on');
+};
+LB.querySelector('.fecha').onclick = lbFecha;
+LB.querySelector('.ant').onclick = () => lbVai(lbI - 1);
+LB.querySelector('.prox').onclick = () => lbVai(lbI + 1);
+
+addEventListener('keydown', e => {
+  if (!LB.classList.contains('on')) return;
+  if (e.key == 'Escape') lbVolta(); else if (LB.classList.contains('emGrade')) return; else if (e.key == 'ArrowRight') lbVai(lbI + 1); else if (e.key == 'ArrowLeft') lbVai(lbI - 1); else return;
+  e.preventDefault(); e.stopPropagation();
+}, true);
+addEventListener('resize', () => { if (LB.classList.contains('on')) lbVai(lbI, false); });
+// zoom (roda, pinça, duplo clique) e arrastar: ampliado, arrastar move a imagem; sem zoom, arrastar passa de quadro.
+// Tudo segue o alvo a cada quadro (suave, sem travar); trocar de quadro volta ao zoom 1
+const ZM = {z: 1, x: 0, y: 0, Z: 1, X: 0, Y: 0, im: null, raf: 0};
+const zImg = () => PISTA.children[lbI]?.firstChild;
+function zBase(im) { const f = im.parentElement.getBoundingClientRect(); return {L: f.left + im.offsetLeft, T: f.top + im.offsetTop, W: im.offsetWidth, H: im.offsetHeight}; }
+function zPrende() {                       // a imagem ampliada sempre cobre a própria caixa (nada de borda vazia)
+  const im = ZM.im; if (!im) return; const W = im.offsetWidth, H = im.offsetHeight;
+  ZM.Z = Math.max(1, Math.min(6, ZM.Z));
+  ZM.X = Math.min(0, Math.max(W * (1 - ZM.Z), ZM.X)); ZM.Y = Math.min(0, Math.max(H * (1 - ZM.Z), ZM.Y));
+}
+function zPasso() {
+  const k = .28; ZM.z += (ZM.Z - ZM.z) * k; ZM.x += (ZM.X - ZM.x) * k; ZM.y += (ZM.Y - ZM.y) * k;
+  const fim = Math.abs(ZM.Z - ZM.z) < .001 && Math.abs(ZM.X - ZM.x) < .3 && Math.abs(ZM.Y - ZM.y) < .3;
+  if (fim) { ZM.z = ZM.Z; ZM.x = ZM.X; ZM.y = ZM.Y; }
+  if (ZM.im) ZM.im.style.transform = `translate3d(${ZM.x}px,${ZM.y}px,0) scale(${ZM.z})`;
+  LB.classList.toggle('zoom', ZM.Z > 1.01);
+  ZM.raf = fim ? 0 : requestAnimationFrame(zPasso);
+}
+const zAnda = () => { if (!ZM.raf) ZM.raf = requestAnimationFrame(zPasso); };
+function zEm(px, py, Z2) {                 // zoom em volta do ponto (px, py) da tela
+  const im = zImg(); if (!im) return;
+  if (ZM.im !== im) { zZera(true); ZM.im = im; im.style.transformOrigin = '0 0'; im.style.transition = 'none'; }
+  const b = zBase(im), u = (px - b.L - ZM.X) / ZM.Z, v = (py - b.T - ZM.Y) / ZM.Z;
+  ZM.Z = Math.max(1, Math.min(6, Z2)); ZM.X = px - b.L - ZM.Z * u; ZM.Y = py - b.T - ZM.Z * v; zPrende(); zAnda();
+}
+function zZera(ja) {
+  if (ZM.im) { ZM.im.style.transform = ''; ZM.im.style.transformOrigin = ''; ZM.im.style.transition = ''; }
+  Object.assign(ZM, {z: 1, x: 0, y: 0, Z: 1, X: 0, Y: 0, im: null}); LB.classList.remove('zoom');
+}
+const lbVai0 = lbVai;
+lbVai = (i, anda = true) => { if (i != lbI || !anda) zZera(); lbVai0(i, anda); };
+const lbFecha0 = lbFecha;
+lbFecha = () => { zZera(); lbFecha0(); };
+LB.querySelector('.fecha').onclick = lbFecha;
+LB.querySelector('.ant').onclick = () => lbVai(lbI - 1);
+LB.querySelector('.prox').onclick = () => lbVai(lbI + 1);
+LB.addEventListener('wheel', e => { if (LB.classList.contains('emGrade')) return; e.preventDefault(); zEm(e.clientX, e.clientY, ZM.Z * Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0018))); }, {passive: false});
+LB.addEventListener('dblclick', e => { if ((e.target.tagName == 'IMG' || e.target.tagName == 'VIDEO') && !e.target.closest('.grade')) zEm(e.clientX, e.clientY, ZM.Z > 1.2 ? 1 : 2.5); });
+// dedos/mouse: 1 ponto = passar de quadro (sem zoom) ou mover (com zoom); 2 pontos = pinça
+const PT = new Map(); let lbP = null, pin = null;
+LB.addEventListener('pointerdown', e => {
+  if (e.target.closest('button, .pontos, .grade')) return;
+  PT.set(e.pointerId, {x: e.clientX, y: e.clientY}); try { LB.setPointerCapture(e.pointerId); } catch (_) {}
+  if (PT.size == 2) {                      // começa a pinça: o quadro volta ao lugar e a imagem amplia
+    const [a, b] = [...PT.values()]; pin = {d: Math.hypot(a.x - b.x, a.y - b.y), z: ZM.Z, cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2};
+    if (lbP) { lbP = null; lbVai(lbI); } return;
+  }
+  lbP = {id: e.pointerId, x: e.clientX, y: e.clientY, X: ZM.X, Y: ZM.Y, h: [[performance.now(), e.clientX]], m: 0, pan: ZM.Z > 1.01};
+  if (!lbP.pan) PISTA.classList.remove('anda');
+});
+LB.addEventListener('pointermove', e => {
+  if (!PT.has(e.pointerId)) return;
+  PT.set(e.pointerId, {x: e.clientX, y: e.clientY});
+  if (pin && PT.size >= 2) {
+    const [a, b] = [...PT.values()], d = Math.hypot(a.x - b.x, a.y - b.y), cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
+    zEm(cx, cy, pin.z * d / pin.d); ZM.X += cx - pin.cx; ZM.Y += cy - pin.cy; pin.cx = cx; pin.cy = cy; zPrende(); zAnda(); return;
+  }
+  if (!lbP || e.pointerId != lbP.id) return;
+  const dx = e.clientX - lbP.x, dy = e.clientY - lbP.y; lbP.m = Math.max(lbP.m, Math.hypot(dx, dy));
+  if (lbP.pan) { ZM.X = lbP.X + dx; ZM.Y = lbP.Y + dy; zPrende(); ZM.x = ZM.X; ZM.y = ZM.Y; ZM.z = ZM.Z; zAnda(); return; }   // move 1:1
+  const borda = (lbI == 0 && dx > 0) || (lbI == lbQ.length - 1 && dx < 0);
+  const d = borda ? dx * .35 / (1 + Math.abs(dx) / lbW()) : dx;            // na ponta resiste (não para seco)
+  PISTA.style.transform = `translate3d(${-lbI * lbW() + d}px,0,0)`;
+  lbP.h.push([performance.now(), e.clientX]); if (lbP.h.length > 6) lbP.h.shift();
+});
+const lbSolta = e => {
+  PT.delete(e.pointerId);
+  if (pin) { if (PT.size < 2) { pin = null; lbP = null; } return; }
+  if (!lbP || e.pointerId != lbP.id) return;
+  const P0 = lbP; lbP = null;
+  if (P0.pan) { if (P0.m < 8 && e.target === LB) lbVolta(); return; }
+  const [t0, x0] = P0.h[0], [t1, x1] = P0.h.at(-1), v = t1 > t0 ? (x1 - x0) / (t1 - t0) * 1000 : 0;   // px/s
+  const dx = e.clientX - P0.x, proj = dx + v * .998 / 1000 / (1 - .998) * .5;
+  if (P0.m < 8) { if (e.target === LB || e.target.tagName == 'FIGURE') lbVolta(); else lbVai(lbI); return; }   // clique fora da imagem fecha
+  lbVai(lbI + (proj < -lbW() / 3 ? 1 : proj > lbW() / 3 ? -1 : 0));
+};
+LB.addEventListener('pointerup', lbSolta); LB.addEventListener('pointercancel', lbSolta);
+// clique num cartão (sem arrastar a fita): abre os quadros dele
+let ckX = 0, ckY = 0, ckS = 0;
+rolo.addEventListener('pointerdown', e => { ckX = e.clientX; ckY = e.clientY; ckS = rolo.scrollLeft; }, true);
+rolo.addEventListener('click', e => {
+  if (Math.hypot(e.clientX - ckX, e.clientY - ckY) > 8 || Math.abs(rolo.scrollLeft - ckS) > 8) return;
+  const alvo = document.elementFromPoint(e.clientX, e.clientY), c = alvo?.closest('.cart');
+  if (!c) return;
+  const cc = CARTS.find(x => x.el == c);
+  if (alvo.closest('.abre') || c.classList.contains('agora') || !cc) lbAbre(c);   // ⤢ ou o cartão que já está tocando: os quadros
+  else irSuave(cc.t0 + .05);                                                     // senão: vai até aquele ponto
+});
+// tela cheia da página (a sala 3D)
+$('#cheia').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => {});
+
+// ir até um momento deslizando a fileira (sem pulo)
+function irSuave(T, tocar = tocandoG || !!sessao) {
+  if (tocandoG || sessao) pausar();
+  const x0 = rolo.scrollLeft, x1 = xDeT(T), t0 = performance.now(), D = 600;
+  arrastando = true; usuario = true;
+  const f = () => {
+    const u = Math.min(1, (performance.now() - t0) / D), e = 1 - Math.pow(1 - u, 3);
+    progX = rolo.scrollLeft = x0 + (x1 - x0) * e; posT = tDeX(progX);
+    if (u < 1) requestAnimationFrame(f); else { posT = T; arrastando = false; usuario = false; if (tocar) tocaDe(T); }
+  };
+  requestAnimationFrame(f);
+}
+addEventListener('keydown', e => {
+  if (e.code != 'Space' && e.code != 'ArrowRight' && e.code != 'ArrowLeft') return;
+  e.preventDefault(); if (e.repeat) return;                   // segurar a tecla não repete (nem liga e desliga)
+  if (e.code == 'Space') $('#play').click();
+  else { const T = agoraT() + (e.code == 'ArrowRight' ? 15 : -15); if (tocandoG || sessao) tocaDe(T); else posT = Math.max(0, Math.min(TOTAL, T)); }
+});
+
+const tam = () => { R.setSize(innerWidth, innerHeight, false); comp.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.fov = cam.aspect < 1.3 ? 72 : 58; cam.updateProjectionMatrix(); };
+addEventListener('resize', tam); tam();
+
+// ---------- quadro a quadro ----------
+const buf = new Float32Array(1024);
+let ultBloco = null;
+function sincVideo(k, alvo, tocando) {      // o vídeo segue o relógio da música (alvo = {t, r})
+  const x = vid[k]; if (!x) return;
+  const v = x.v, d = v.duration || 1, agora = performance.now();
+  let dif = alvo.t - v.currentTime; if (dif > d / 2) dif -= d; else if (dif < -d / 2) dif += d;   // > 0: o vídeo está atrás (pela volta mais curta)
+  if (!tocando && arrastando) {  // rolando: a cópia leve segue a agulha quadro a quadro (o bom espera parado)
+    const sv = x.s;
+    if (!v.paused) v.pause();
+    if (!sv.paused) sv.pause();
+    x.usaS = true;
+    if (sv.readyState >= 1 && !sv.seeking && Math.abs(alvo.t - sv.currentTime) > .03) sv.currentTime = Math.min(alvo.t, (sv.duration || d) - .01);
+    return;
+  }
+  if (!tocando) {               // parado: a cópia leve mostra o quadro exato na hora, até o bom chegar nele
+    const sv = x.s;
+    if (!v.paused) v.pause();
+    if (Math.abs(dif) > .05 && !v.seeking) v.currentTime = alvo.t;   // um pulo só (o alvo não muda parado)
+    x.usaS = v.seeking || Math.abs(dif) > .05 || v.readyState < 2;
+    if (x.usaS) { if (!sv.paused) sv.pause(); if (Math.abs(alvo.t - sv.currentTime) > .05 && !sv.seeking) sv.currentTime = Math.min(alvo.t, (sv.duration || d) - .01); }
+    return;
+  }
+  if (x.usaS && !v.seeking && Math.abs(dif) < .2) x.usaS = false;   // tocando: troca para o bom quando ele está no quadro
+  if (x.usaS && !x.s.paused) x.s.pause();
+  // tocando: só pula se escorregou mais de 0,5 s (no máximo um pulo por segundo), um pouco à frente porque o pulo demora;
+  // um escorregão pequeno se corrige devagar com a velocidade (no máximo ±3%)
+  if (Math.abs(dif) > .5 && !v.seeking && agora - (x.pulo || 0) > 1000) { v.currentTime = (alvo.t + .1) % d; x.pulo = agora; }
+  const r = alvo.r * (Math.abs(dif) < .03 ? 1 : 1 + Math.max(-.03, Math.min(.03, dif * .1)));
+  if (Math.abs(v.playbackRate - r) > .004 || (r == alvo.r && v.playbackRate != r)) v.playbackRate = r;
+  if (v.paused) v.play().catch(() => {});
+}
+// ---------- o som na sala: caixas, centro e planta ----------
+let NV = [], CEN = {x: 4, y: 1.6}, rasto = [], ultTexto = 0, ultT = 0;
+const mapa = $('#mapa'), mx = mapa.getContext('2d');
+const MW = mapa.width, MH = mapa.height, PAD = 44, ESC = Math.min((MW - 2 * PAD) / SALA.x, (MH - 2 * PAD) / SALA.y);
+const OX = (MW - SALA.x * ESC) / 2, OY = (MH - SALA.y * ESC) / 2;
+const mp = (x, y) => [OX + x * ESC, OY + y * ESC];       // planta vista de cima: Parede B à esquerda, Parede A em cima
+const PAREDE = [['Parede B', 0], ['Parede A', 1], ['Cozinha', 2], ['Fundo', 3]];
+function lugar(x, y) {
+  const d = [x, y, SALA.y - y, SALA.x - x];     // distância a B, A, cozinha, fundo
+  let k = 0; for (let i = 1; i < 4; i++) if (d[i] < d[k]) k = i;
+  return [0, 1, 2, 3].map(i => PAREDE[i][0])[k];
+}
+function desenhaSom(t, T) {       // t = tempo da trilha (níveis), T = tempo da linha de 60 min
+  NV = niveisEm(t);
+  const pw = NV.map(d => Math.pow(10, d / 10)), tot = pw.reduce((a, b) => a + b, 0) + 1e-12;
+  // peso ao quadrado: o centro vai de verdade para a caixa mais forte
+  const w = pw.map(v => v * v), tw = w.reduce((a, b) => a + b, 0) + 1e-24;
+  const alvo = {x: CX.reduce((a, c, i) => a + c.x * w[i], 0) / tw, y: CX.reduce((a, c, i) => a + c.y * w[i], 0) / tw};
+  if (Math.abs(T - ultT) > .6) { CEN = {...alvo}; rasto = []; ultTexto = 0; }   // pulou no tempo (na linha de 60 min, não na volta do loop): sem rasto falso
+  ultT = T;
+  CEN.x += (alvo.x - CEN.x) * .12; CEN.y += (alvo.y - CEN.y) * .12;
+  const vol = Math.max(0, Math.min(1, (10 * Math.log10(tot / CX.length) + 50) / 38));
+  const abre = Math.max(...NV) - Math.min(...NV);          // dB entre a caixa mais forte e a mais fraca
+  centro.position.copy(p(CX.length ? CEN.x : 4, CEN.y, 1.25));
+  centro.material.opacity = .25 + .7 * vol; halo.scale.setScalar(.7 + .8 * vol); halo.material.opacity = .06 + .14 * vol;
+  const agora = performance.now() / 1000;
+  // 10/12: as caixas só acendem com o som tocando, e devagar (arrastar não faz piscar); parado ou arrastando ficam apagadas
+  const dtc = Math.min(.1, agora - (desenhaSom.ult || agora)); desenhaSom.ult = agora;
+  const kc = 1 - Math.exp(-dtc / .5);
+  pontos.forEach((pt, i) => {
+    const alvoU = tocandoG && !arrastando ? Math.max(0, Math.min(1, (NV[i] + 48) / 40)) : 0;
+    pt.u = (pt.u ?? 0) + (alvoU - (pt.u ?? 0)) * kc;
+    const u = pt.u;
+    pt.frente.material.opacity = .12 + .88 * u;
+    pt.ondas.forEach((o, j) => {             // três ondas que saem da caixa, maiores e mais fortes quanto mais alto
+      const f = ((agora * .7 + j / 3) % 1);
+      o.scale.setScalar(.1 + f * (.25 + .75 * u)); o.material.opacity = (1 - f) * (1 - f) * .45 * u * u;
+    });
+  });
+  // planta
+  mx.clearRect(0, 0, MW, MH);
+  const [x0, y0] = mp(0, 0), [x1, y1] = mp(SALA.x, SALA.y);
+  mx.fillStyle = 'rgba(255,255,255,.04)'; mx.strokeStyle = 'rgba(255,255,255,.35)'; mx.lineWidth = 2;
+  mx.beginPath(); mx.roundRect(x0, y0, x1 - x0, y1 - y0, 6); mx.fill(); mx.stroke();
+  mx.strokeStyle = 'rgba(255,215,154,.9)'; mx.lineWidth = 5;      // as duas paredes com imagem
+  mx.beginPath(); mx.moveTo(x0, y0); mx.lineTo(x0, y1); mx.moveTo(x0, y0); mx.lineTo(x1 - 3 * ESC * .1, y0); mx.stroke();
+  const [mx0, my0] = mp(1.395, SALA.y / 2 - .55), [mx1, my1] = mp(1.395 + 4.6, SALA.y / 2 + .55);
+  mx.fillStyle = 'rgba(255,255,255,.12)'; mx.beginPath(); mx.roundRect(mx0, my0, mx1 - mx0, my1 - my0, 8); mx.fill();
+  mx.font = '600 24px system-ui, sans-serif'; mx.fillStyle = 'rgba(255,255,255,.55)'; mx.textAlign = 'center'; mx.textBaseline = 'middle';
+  mx.fillText('mesa', (mx0 + mx1) / 2, (my0 + my1) / 2);
+  mx.fillStyle = 'rgba(255,225,170,.95)'; mx.fillText('Parede A', (x0 + x1) / 2, y0 - 19);
+  mx.save(); mx.translate(x0 - 19, (y0 + y1) / 2); mx.rotate(-Math.PI / 2); mx.fillText('Parede B', 0, 0); mx.restore();
+  mx.fillStyle = 'rgba(255,255,255,.45)'; mx.fillText('cozinha', (x0 + x1) / 2, y1 + 19);
+  // rasto do centro (3 s)
+  rasto.push([CEN.x, CEN.y, agora]); rasto = rasto.filter(r => agora - r[2] < 3);
+  for (let i = 1; i < rasto.length; i++) {
+    const [ax, ay] = mp(rasto[i - 1][0], rasto[i - 1][1]), [bx, by] = mp(rasto[i][0], rasto[i][1]);
+    mx.strokeStyle = `rgba(255,214,150,${.5 * (1 - (agora - rasto[i][2]) / 3)})`; mx.lineWidth = 6; mx.lineCap = 'round';
+    mx.beginPath(); mx.moveTo(ax, ay); mx.lineTo(bx, by); mx.stroke();
+  }
+  // caixas: círculo que cresce com o volume
+  CX.forEach((c, i) => {
+    const [cx, cy] = mp(c.x, c.y), u = Math.max(0, Math.min(1, (NV[i] + 48) / 40));
+    const gr = mx.createRadialGradient(cx, cy, 0, cx, cy, 14 + 46 * u);
+    gr.addColorStop(0, `rgba(255,214,150,${.25 + .6 * u})`); gr.addColorStop(1, 'rgba(255,214,150,0)');
+    mx.fillStyle = gr; mx.beginPath(); mx.arc(cx, cy, 14 + 46 * u, 0, 7); mx.fill();
+    mx.fillStyle = '#111'; mx.strokeStyle = 'rgba(255,255,255,.8)'; mx.lineWidth = 2;
+    mx.beginPath(); mx.roundRect(cx - 16, cy - 16, 32, 32, 7); mx.fill(); mx.stroke();
+    mx.fillStyle = '#fff'; mx.font = '700 20px system-ui, sans-serif'; mx.fillText(c.n, cx, cy + 1);
+  });
+  const [ccx, ccy] = mp(CEN.x, CEN.y);
+  mx.fillStyle = '#fff8ea'; mx.shadowColor = '#ffd79a'; mx.shadowBlur = 24; mx.beginPath(); mx.arc(ccx, ccy, 9 + 6 * vol, 0, 7); mx.fill(); mx.shadowBlur = 0;
+  // frase simples, trocada no máximo a cada 1,5 s
+  if (agora - ultTexto > 1.5) {
+    ultTexto = agora;
+    const r0 = rasto[0] || [CEN.x, CEN.y], anda = Math.hypot(CEN.x - r0[0], CEN.y - r0[1]);
+    let txt;
+    if (!tocandoG && posT < .5) txt = 'Cada quadrado é uma caixa de som. A luz mostra de onde vem a música.';
+    else if (vol < .08) txt = 'Silêncio na sala.';
+    else if (anda > .9) txt = `O som atravessa a sala: da ${lugar(r0[0], r0[1])} para a ${lugar(CEN.x, CEN.y)}.`;
+    else if (abre < 4.5) txt = 'A música envolve a sala inteira, igual em todas as caixas.';
+    else txt = `O som vem mais da ${lugar(CEN.x, CEN.y)}.`;
+    $('#onde').textContent = txt.replace('da Fundo', 'do fundo').replace('para a Fundo', 'para o fundo').replace('da Cozinha', 'da cozinha').replace('para a Cozinha', 'para a cozinha');
+  }
+}
+$('#fechaSom').onclick = () => { $('#som').classList.add('fora'); $('#verSom').style.display = 'block'; pontos.forEach(x => x.ondas.forEach(o => o.visible = false)); centro.visible = false; };
+$('#verSom').onclick = () => { $('#som').classList.remove('fora'); $('#verSom').style.display = 'none'; pontos.forEach(x => x.ondas.forEach(o => o.visible = true)); };
+
+let luzV = 0, brV = 0, cartAt = null, atoAt = null, navDom = null, navP = -1, navT0 = 0, Tant = 0;
+function anima() {
+  requestAnimationFrame(anima);
+  const T = agoraT(), tocando = tocandoG, agoraMs = performance.now();
+  const t = tDe(T);
+  let q = quadroEm(t);
+  // navegação (arrastar, atos, próxima): sem fusão e sem corte seco. A cena que está à frente varre a sala
+  // no sentido do arraste; se o dedo segue andando, a varredura termina na cena mais nova.
+  // arrastando devagar: cada segundo aparece como toca de verdade (vídeo, fusões e quadros do meio);
+  // só um salto grande num quadro (embalo forte) usa a varredura, para não piscar cenas
+  const dom = q.m < .5 ? q.a : q.c;
+  // 11/12 (usuária: 'não quero transições tão simplórias assim, jamais'): sem varredura/cortina por código, nem ao arrastar
+  if (false) { U.nv.value = texDe(navDom); U.nvv.value = U.nv.value.isVideoTexture ? 1 : 0; navT0 = agoraMs; navP = 0; U.nd.value = T >= Tant ? 1 : -1; }
+  navDom = dom;
+  if (navP >= 0) { navP = Math.min(1, (agoraMs - navT0) / 650); if (navP >= 1) navP = -1; }
+  U.np.value = navP < 0 ? -1 : 1 - Math.pow(1 - navP, 2.2); Tant = T;
+  for (const k in vid) {
+    const v = vid[k].v;
+    if (q.vt[k]) { sincVideo(k, q.vt[k], tocando); continue; }
+    if (!v.paused) v.pause();
+    const espera = (q.b.tipo == 'acao' && q.b.cena == k) || (q.b.tipo == 'trans' && q.b.para == k);   // lago_vazio, lago e cristais não têm ação
+    if (espera && v.readyState >= 1 && !v.seeking && v.currentTime > .02) v.currentTime = 0;   // antes do loop o vídeo espera no quadro A (o loop começa nele)
+  }
+  { const i = P.blocos.indexOf(q.b); for (const vb of [P.blocos[i - 1], q.b, P.blocos[i + 1]]) if (vb) { const tq = quadroEm(vb.t0 + .01), tf = quadroEm(vb.t0 + vb.dur - .01); pedeL(tq.a); pedeL(tf.a); if (vb.tipo == 'trans') for (const [, f] of meiosDe(vb)) pedeL(f); } }   // 11/12: vizinhos prontos
+  if (!arrastando) { const nb = P.blocos[P.blocos.indexOf(q.b) + 1]; if (nb) for (const k of [nb.cena, nb.para]) if (k) pedeN(fotoDe(k)); }   // a imagem nítida da próxima cena já sobe para a placa
+  const ta = texDe(q.a), tc = texDe(q.c);
+  if (ta) { U.a.value = ta; U.av.value = ta.isVideoTexture ? 1 : 0; }
+  if (tc) { U.b.value = tc; U.bv.value = tc.isVideoTexture ? 1 : 0; }
+  // arrastando: sem o branco da explosão e sem o escuro do começo/fim (só tocando eles aparecem); a volta é suave
+  // 11/12 (SEM PRATOS/PHARMA): parado (antes do play ou em pausa) as telas mostram a imagem acesa; o escuro do começo/fim e o branco só tocando
+  if (!tocando && !arrastando) pedeN(q.a);
+  const alvoL = tocando && !arrastando ? q.l : 1, alvoW = tocando && !arrastando ? q.w : 0, kl = 1 - Math.exp(-Math.min(.1, (agoraMs - (anima.ul || agoraMs)) / 1000) / .12); anima.ul = agoraMs;
+  luzV += (alvoL - luzV) * kl; brV += (alvoW - brV) * kl;
+  if (tocando && !arrastando && Math.abs(q.l - luzV) < .02) luzV = q.l;
+  U.m.value = q.m; U.luz.value = luzV; U.branco.value = brV;
+  U.tempo.value = performance.now() / 1000;
+  const fase = (t / (60 / 64)) % 1; U.pulso.value = tocando ? Math.exp(-fase * 5) : 0;      // respira a cada tempo (64 BPM)
+  let soma = 0; for (let i = 0; i < CX.length; i++) soma += Math.pow(10, (NV[i] ?? -60) / 20); soma /= 4; U.nivel.value += (Math.min(1, soma * 2.2) - U.nivel.value) * .15;
+  U.vivo.value = 0;   // 10/12: sem ondular/cintilar/pulsar: as imagens ficam paradas como são
+  bloom.strength = .2 + .6 * q.w;   // brilho fixo (só sobe no branco da explosão)
+  luz.intensity = 1.2 * luzV + 3 * brV;
+  desenhaSom(t, T);
+  if (q.b !== ultBloco) {
+    ultBloco = q.b;
+    const ato = P.atos.find(a => a.id == q.b.ato);
+    $('#ato').textContent = ato.nome;
+    const tp = $('#tipo'); tp.textContent = q.b.tipo == 'trans' ? (VTRANS.some(x => x[0] == q.b.id) ? 'Transição' : 'Transição · STORYBOARD' + (MEIOS_SELO[q.b.id] ? ' · em análise final' : '')) : 'Loop'; if (LOGO_PROV(q.b.id)) tp.textContent += ' · PROVISÓRIO – logo em correção'; const refV = REF_V.has(VIDEOS[q.b.cena]) || (q.b.tipo == 'trans' && REF_V.has(VIDEOS[q.b.de])) || REF_C.has(q.b.cena) || (q.b.tipo == 'trans' && (REF_C.has(q.b.de) || REF_C.has(q.b.para))) || (q.b.ato == 'X' && !!EXTRAS.find(e => e.k == q.b.cena)?.ref); $('#refSelo').style.display = refV ? 'block' : 'none'; if (refV) $('#refSelo small').textContent = (REF_V.has(VIDEOS[q.b.cena]) ? 'vídeo antigo, até o novo ficar pronto' : 'imagem antiga, até a nova ficar pronta'); if (refV) tp.textContent += ' · REPROVADO – só referência'; else if (REFACAO[q.b.cena] || REFACAO[VETADA[q.b.cena]]) tp.textContent += ' · cena em refação'; else if (VETADA[q.b.cena]) tp.textContent += ' · PROVISÓRIO – cena em refação'; else if (q.b.cena && VIDEOS[q.b.cena] && !COMPRATOS.has(VIDEOS[q.b.cena])) tp.textContent += ' · vídeo em produção'; else if (q.b.ato == 'X') tp.textContent = 'Extra · sem pratos' + (EXTRAS.find(e => e.k == q.b.cena)?.ok ? '' : ' · PROVISÓRIO – em análise final'); else if (q.b.cena && (PROV_V.has(VIDEOS[q.b.cena]) || PROV_I.has(q.b.cena + '.jpg'))) tp.textContent += ' · PROVISÓRIO – em análise final';   // sem vídeo: quadros parados A → M → B 
+    tp.className = q.b.tipo == 'trans' ? '' : 'loop'; { const cc = CARTS.find(c => c.el._bl.includes(q.b)); if (cc) { const sl = seloDe(cc.el._bl); tp.innerHTML = (q.b.tipo == 'trans' ? 'Transição' : q.b.ato == 'X' ? 'Extra · sem pratos' : 'Loop') + ` <span class="selo ${sl[0]}">${sl[1]}</span>`; } } tp.style.setProperty('--c', ato.cor);
+  }
+  if (!usuario && !segura) { const x = xDeT(T); if (Math.abs(rolo.scrollLeft - x) > .5) { progX = x; rolo.scrollLeft = x; progX = rolo.scrollLeft; } }
+  const cc = CARTS.find(c => T < c.t1) || CARTS.at(-1);
+  if (cc !== cartAt) { cartAt?.el.classList.remove('agora'); cc.el.classList.add('agora'); cartAt = cc; }
+  atoAt = cc.ato;
+  const tx = mmss(T);
+  if ($('#tempo').dataset.t != tx) { $('#tempo').dataset.t = tx; $('#tempo').innerHTML = MODO == 'continuo' ? tx + ' <small>/ ' + mmss(TOTAL) + '</small>' : relogio(T); }
+  ctl.update(); comp.render();
+}
+anima();
+// modos: trocar de modo recarrega a página com os parâmetros (para tudo antes)
+const vai = p => { const u = new URL(location.href); for (const [k, v] of Object.entries(p)) u.searchParams.set(k, v); location.href = u.href; };
+for (const a of document.querySelectorAll('#modos a')) { a.classList.toggle('on', a.dataset.m == MODO); a.onclick = () => a.dataset.m != MODO && vai({modo: a.dataset.m}); }
+const EX = $('#extra');
+if (MODO == 'continuo') {
+  EX.innerHTML = '<button id="menos">−</button><span id="min"></span><button id="mais">+</button>';
+  const mostra = () => $('#min').textContent = mmss(TOTAL);   // o tempo real (voltas inteiras), o mesmo da barra
+  const muda = d => { const m = Math.max(20, Math.min(480, MIN + d)); if (m == MIN) return; novoTempo(m); mostra(); history.replaceState(null, '', '?modo=continuo&min=' + m); };
+  $('#menos').onclick = () => muda(-5); $('#mais').onclick = () => muda(5); mostra();
+  $('#ato').textContent = 'A noite inteira';
+
+} else if (MODO == 'avulso') {
+  EX.innerHTML = '<select id="cenaAv">' + CENAS17.map((c, i) => `<option value="${c[0]}"${c === CENA_AV ? ' selected' : ''}>${i + 1}. ${c[1]}</option>`).join('')
+    + '<optgroup label="Extras · sem pratos">' + EXTRAS.map(e => e.img ? `<option value="${e.k}"${EXQ === e ? ' selected' : ''}>${e.nome}${e.ref ? ' (REPROVADO – só referência)' : e.ok ? '' : ' (provisório)'}</option>` : `<option disabled>${e.nome} (imagem em produção)</option>`).join('') + '</optgroup></select>';
+  $('#ato').textContent = CENA_AV[1];
+  $('#cenaAv').onchange = e => vai({modo: 'avulso', cena: e.target.value});
+} else {
+  $('#prato').style.display = 'block';
+  $('#prato').onclick = () => { proximoPrato(); };
+  $('#ato').textContent = 'Jantar: cada cena espera o prato';
+}
+// novidades: o que mudou desde a última atualização (atualiza_modos.py), para a revisão ver cada troca
+fetch('novidades.json', {cache: 'no-store'}).then(r => r.ok ? r.json() : []).then(h => {
+  if (!h.length) return;
+  const u = h[0], el = document.createElement('div'); el.id = 'novas'; el.className = 'vidro';
+  const nome = m => m.arq.replace(/^.*\//, '').replace(/\.(mp4|jpg|png|webm|m4a|json|html)$/, '');
+  const lista = x => x.mudancas.length ? x.mudancas.map(m => `<li><i>${m.o}</i> ${m.tipo}: ${nome(m)}</li>`).join('') : '<li>sem trocas</li>';
+  el.innerHTML = `<button>Atualizado ${u.hora} · ${u.total} troca${u.total == 1 ? '' : 's'}</button><div><ol>${h.slice(0, 6).map(x => `<li><b>${x.hora}</b><ul>${lista(x)}</ul></li>`).join('')}</ol></div>`;
+  el.querySelector('button').onclick = () => el.classList.toggle('aberto');
+  document.body.append(el);
+}).catch(() => {});
+{ const av = [];
+  const nv = Object.keys(VIDEOS).length, ni = (PRATOS.imagens || []).length;
+  const okv = [...COMPRATOS.keys()].filter(f => (OKF.videos || []).includes(f)).length, PRc = [...PR.keys()].filter(f => !REFERENCIA.has(f)), oki = PRc.filter(f => !PROV_I.has(f)).length;   // só referência: fora da contagem
+  av.push(`mesas com pratos: ${oki} de ${PRc.length} imagens e ${okv} de ${COMPRATOS.size} vídeos aprovados (o resto: PROVISÓRIO – em análise final)`);
+  const semPar = Object.values(VIDEOS).filter(f => !COMPRATOS.has(f)).length;
+  if (semPar) av.push(`${semPar} loops com vídeo em produção (imagem parada com pratos)`);
+  if (MODO == 'continuo' && PROVISORIO.length) av.push(PROVISORIO.join(', ') + ' sem vídeo de loop (no tempo mínimo)');
+  if (!window.LOGO_TUDO_OK) av.push('logo em correção nos blocos 01–06 e 57–60');
+  av.push('transições em corte até os vídeos');
+  const n = document.createElement('div'); n.id = 'prov'; n.className = 'vidro'; const cur = (av[0].match(/\d+ de \d+ imagens e \d+ de \d+ vídeos aprovados/) || [av[0]])[0];
+  n.innerHTML = `<span>${cur}</span><button title="mais">i</button><ul class="mais">${av.map(x => '<li>' + x + '</li>').join('')}</ul>`;
+  n.querySelector('button').onclick = e => { e.stopPropagation(); n.classList.toggle('aberto'); };
+  addEventListener('click', e => { if (!n.contains(e.target)) n.classList.remove('aberto'); });
+  document.body.append(n); }
+window.MODOS = {MODO, proximoPrato, novoTempo, TL: () => TL, TOTAL: () => TOTAL};
+window.quadroEm = quadroEm; window.VID = vid;   // para conferir sem tocar
+window.irPara = T => { posT = T; };   // para conferir as imagens sem tocar o som (tempo da linha de 60 min)
+window.TL = TL; window.SOM = {abre, tocaDe, pausar, agoraT, mudo: () => { abre(); mestre.gain.value = 0; }, sessao: () => sessao, TOTAL,
+  tDe, vctx: () => VCTX, arquivos: k => arquivos(TL[k]), cache};   // para conferir (sem som)
+</script>
+
+<div id="exPainel" class="vidro" hidden>
+  <button id="exFecha" aria-label="Fechar">×</button>
+  <h2>Cenas extras <small>sem pratos · fora do jantar</small></h2>
+  <div id="exLista"></div>
+</div>
+<script>
+(() => {
+  const SOM = {esferas_areia: 'X1-loop-esferas_areia', vitrais: 'X2-loop-vitrais', jardim_real: 'X3-loop-jardim_real'};
+  const pn = document.getElementById('exPainel'), li = document.getElementById('exLista');
+  const selo = e => e.ref ? ['ref', 'REPROVADO – só referência'] : e.ok ? ['ok', 'APROVADO'] : ['prov', 'PROVISÓRIO'];
+  function monta() {
+    const ex = window.EXTRAS_IM || [], grupos = {};
+    for (const e of ex) (grupos[e.bloco] = grupos[e.bloco] || []).push(e);
+    li.innerHTML = Object.values(grupos).map(g => {
+      const e = g[0], k = e.k, s = selo(e);
+      const ims = g.filter(x => x.img && x.arq).map(x => `<img src="../imagens-cenas/media/${x.arq}" alt="${x.nome}" loading="lazy">`).join('');
+      return `<section class="exC"><div class="exT"><b>${e.nome}</b><span class="selo ${s[0]}">${s[1]}</span></div>` +
+        (ims ? `<div class="exI">${ims}</div>` : '<div class="exI vazio">imagem deste extra ainda não existe; o som já está pronto</div>') +
+        `<div class="exS"><audio controls loop preload="none" src="blocos-web/2/${SOM[k] || e.bloco}.m4a"></audio>` +
+        (ims ? `<a class="exV" href="?modo=avulso&cena=${k}">ver na sala com som ↗</a>` : '') + '</div></section>';
+    }).join('');
+    for (const a of li.querySelectorAll('audio')) a.addEventListener('play', () => {
+      window.SOM?.pausar?.(); for (const o of li.querySelectorAll('audio')) if (o !== a) o.pause(); });
+  }
+  document.getElementById('abreExtras').onclick = () => { window.SOM?.pausar?.(); window.open('extras.html', 'extras'); };   // 11/12 (usuária): 'nos extras já mostra direto na sala e abre outra janela, ok' (aba nova)
+  document.getElementById('exFecha').onclick = () => { pn.hidden = true; for (const o of li.querySelectorAll('audio')) o.pause(); };
+})();
+</script>
+<script>
+// bordas: verde = cena do roteiro aprovada, amarelo = frame (refaz quando a fita muda)
+(() => {
+  const ext = () => window.EXTRAS_PAG || [];
+  // 11/12 (PHARMA): cartão do bloco de uma cena (loop/vídeo/imagem parada) = verde se a CENA tem ok_final sem veto, mesmo com
+  // miniatura de quadro do vídeo; amarelo só dentro das transições
+  const classe = (f, c) => {
+    if (c) { const e = ext().find(x => x.k == c); return (e ? e.selo == 'ok' : window.__okCena?.(c)) ? 'bOk' : ''; }
+    if (!f) return '';
+    const k = f.replace(/\.jpg$/, '');
+    if (/^exv_/.test(f)) { for (const e of ext()) for (const v of e.versoes) if (v.f == f) return v.estado == 'aprovada' ? 'bOk' : v.estado == 'provisória' ? 'bFr' : ''; return ''; }
+    if (/^(s_|meio|vp_|vs_)/.test(f) || /_prov$/.test(k) || window.PROV_F?.has(k)) return 'bFr';
+    if (window.VET_F?.has(k)) return '';
+    return window.__aprovada?.(f) ? 'bOk' : '';
+  };
+  const pinta = () => { for (const q of document.querySelectorAll('.cart .qd[data-f], .cart .qd[data-c]')) { const c = classe(q.dataset.f, q.dataset.c); q.classList.toggle('bOk', c == 'bOk'); q.classList.toggle('bFr', c == 'bFr'); } };
+  const alvo = document.getElementById('cartoes');
+  if (alvo) new MutationObserver(() => { clearTimeout(pinta.t); pinta.t = setTimeout(pinta, 60); }).observe(alvo, {childList: true, subtree: true});
+  setTimeout(pinta, 400);
+})();
+</script>
+<script>
+// loop com vídeo: clique abre a tira A -> G -> A (G vazio = 'provisório · a gerar')
+(() => {
+  const LG = {}, LM = {"paris_pontos": {"m": "meio-080", "estado": "não desenhado; A: sem marcas", "cod": "L02"}, "galeria": {"m": "meio66", "estado": "VETO: base vetada, refazer depois; A: vetada (R8/T4b)", "cod": "L03"}, "galhos": {"m": "meio67", "estado": "VETO: base vetada, refazer depois; A: vetada (K2)", "cod": "L04"}, "flores": {"m": "meio-086", "estado": "não desenhado; A: vetada (T4b/K2)", "cod": "L06"}, "jardim": {"m": "meio68", "estado": "VETO DONTS (disco, musgo); A: só pronta", "cod": "L05"}, "lago_vazio": {"m": "meio-166", "estado": "pasta sem marcas; A: vetada (R1)", "cod": "L07"}, "lago": {"m": "meio-090", "estado": "não desenhado; A: reprovado DONTS", "cod": "L08"}, "diamantes": {"m": "meio62", "estado": "VETO DONTS (redemoinho lilás); A: só pronta", "cod": "L09"}, "cristais": {"m": "meio-088", "estado": "não desenhado; A: veto_final", "cod": "L10"}, "rocha": {"m": "meio-170", "estado": "pasta sem marcas; A: vetada (escura)", "cod": "L11"}, "fissura": {"m": "meio-172", "estado": "pasta sem marcas; A: reprovada", "cod": "L12"}, "explosoes": {"m": "meio72", "estado": "VETO: base vetada, refazer depois; A: vetada (K7/I4)", "cod": "L13"}};
+  const im = f => '../imagens-cenas/mini/' + f;
+  const poe = () => {
+    for (const q of document.querySelectorAll('.cart .qd.v[data-c]')) {
+      const c = q.closest('.cart'), k = q.dataset.c;
+      if (c.querySelector('.tiraL') || !k) continue;
+      const A = 'vp_' + k + '.jpg', G = LG[k];
+      const d = document.createElement('div'); d.className = 'tira tiraL';
+      d.innerHTML = `<div class="q"><div class="qd bFr" data-f="${A}" style="background-image:url(${im(A)})"><b>1</b></div><span>A · 1º quadro do vídeo</span></div><span class="seta">→</span>`
+        + (G ? `<div class="q"><div class="qd bFr" data-f="${G}" style="background-image:url(${im(G)})"><b>2</b></div><span>quadro do meio (G)</span></div>`
+             : `<div class="q"><div class="qd bFr vazio"><b>2</b><em>provisório · a gerar</em></div><span title="${LM[k] ? LM[k].cod + ': ' + LM[k].estado : ''}">${LM[k] ? LM[k].m + ' · ' : ''}a gerar</span></div>`)
+        + `<span class="seta">→</span><div class="q"><div class="qd bFr" data-f="${A}" style="background-image:url(${im(A)})"><b>3</b></div><span>A · igual ao 1</span></div>`;
+      c.append(d);
+    }
+  };
+  const alvo = document.getElementById('cartoes');
+  if (alvo) new MutationObserver(() => { clearTimeout(poe.t); poe.t = setTimeout(poe, 80); }).observe(alvo, {childList: true});
+  setTimeout(poe, 450);
+  document.getElementById('rolo')?.addEventListener('click', e => {
+    const c = document.elementFromPoint(e.clientX, e.clientY)?.closest('.cart');
+    if (c && c.querySelector('.tiraL')) { c.classList.toggle('abreL'); setTimeout(() => dispatchEvent(new Event('resize')), 30); }
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,43 @@
+{
+ "nota": "4 caixas de som na sala do jantar, uma em cada canto, no alto (usuária, 11/12: 'são só 4 caixas'; cantos). Em metros. Eixos iguais aos de sala3d/sala.py: x = distância da Parede B (0) ao fundo (7,94); y = distância da Parede A (0) à cozinha (3,20); z = altura. Altere aqui e rode trilha_sons.py de novo.",
+ "sala": {
+  "x": 7.94,
+  "y": 3.2,
+  "z": 2.8
+ },
+ "caixas": [
+  {
+   "n": 1,
+   "nome": "Canto Parede B / Parede A",
+   "x": 0.15,
+   "y": 0.15,
+   "z": 2.45,
+   "est": 0.6
+  },
+  {
+   "n": 2,
+   "nome": "Canto Parede B / cozinha",
+   "x": 0.15,
+   "y": 3.05,
+   "z": 2.45,
+   "est": 0.9
+  },
+  {
+   "n": 3,
+   "nome": "Canto fundo / Parede A",
+   "x": 7.79,
+   "y": 0.15,
+   "z": 2.45,
+   "est": -0.6
+  },
+  {
+   "n": 4,
+   "nome": "Canto fundo / cozinha",
+   "x": 7.79,
+   "y": 3.05,
+   "z": 2.45,
+   "est": -0.9
+  }
+ ],
+ "nota_est": "est = posição de cada caixa na versão estéreo (fones): -1 esquerda, +1 direita. A Parede B fica à direita, o fundo à esquerda."
+}

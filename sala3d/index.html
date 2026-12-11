@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sala do jantar em 3D</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#0b0b0c;color:#eee;font:15px/1.4 "Segoe UI",system-ui,sans-serif;overflow:hidden}
+canvas{display:block;position:fixed;inset:0;touch-action:none;object-fit:contain}
+#barra{position:fixed;left:0;right:0;bottom:0;padding:10px 14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#111d}
+button,select{font:inherit;color:#eee;background:#222;border:1px solid #666;border-radius:4px;padding:7px 11px;cursor:pointer}
+button[aria-pressed=true]{background:#eee;color:#111}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:1px}
+select{max-width:250px}
+label{display:flex;gap:6px;align-items:center}
+input[type=range]{width:90px}
+.s{width:1px;height:24px;background:#444}
+#aviso{position:fixed;left:14px;top:12px;max-width:60ch;color:#ccc;text-shadow:0 1px 3px #000;pointer-events:none}
+#aviso.reprov{color:#fff;background:#b00020;padding:6px 12px;font-weight:700;font-size:20px;border-radius:4px}
+</style>
+<div id="aviso" role="status">Carregando a sala…</div>
+<div id="barra">
+  <label title="Mostrar também as cenas e loops do roteiro"><input type="checkbox" id="rot"> Roteiro</label>
+  <button id="ant" aria-label="Cena anterior">‹</button>
+  <select id="cena" aria-label="Cena ou vídeo"></select>
+  <button id="prox" aria-label="Próxima cena">›</button>
+  <button id="play" hidden>Pausar</button>
+  <span class="s"></span>
+  <button data-v="entrada">Entrada</button><button data-v="sentado">Sentado</button><button data-v="lado">Lado da cozinha</button><button data-v="corte">Corte</button><button data-v="cima">De cima</button>
+  <span class="s"></span>
+  <button id="cad" aria-pressed="true">Cadeiras</button>
+  <label>Luz <input id="luz" type="range" min="0" max="3" step=".05" value="1"></label>
+  <span class="s"></span>
+  <label>Exportar <select id="oque"><option value="1920">Vista da sala, 1920×1080</option><option value="3840">Vista da sala, 3840×2160</option><option value="paredes" hidden>Paredes, 5860×1104</option><option value="mesa" hidden>Mesa, 9868×2160</option><option value="comb" hidden>Vídeo combinado, 3840×2160</option></select></label>
+  <button id="exp">Exportar MP4</button>
+</div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {assentos as assentosComum, LUZ_SALA, controles} from '/sala3d/sala_comum.js';   // 11/12: medidas, luz e controles comuns às duas salas
+const $ = q => document.querySelector(q), aviso = $('#aviso');
+const R = new THREE.WebGLRenderer({antialias: true});
+R.setPixelRatio(Math.min(devicePixelRatio, 2));
+R.toneMapping = THREE.NoToneMapping;
+document.body.prepend(R.domElement);
+const S = new THREE.Scene(); window.S = S; window.THREE = THREE; window.R = R; setTimeout(() => window.CAM = cam); S.background = new THREE.Color(0x0b0b0c);
+const cam = new THREE.PerspectiveCamera(60, 1, .05, 40), o = new OrbitControls(cam, R.domElement);
+controles(o);
+// Blender (x, y, z) -> tela (x, z, -y)
+const p = (x, y, z) => new THREE.Vector3(x, z, -y);
+const V = {
+  entrada: [p(7.15, 2.85, 1.65), p(1.2, 1.05, .92), 60, []],
+  sentado: [p(6.22, 1.6, 1.2), p(0, 1.35, .95), 66, []],
+  lado: [p(3.7, 2.95, 1.25), p(3.5, 0, 1.0), 78, []],
+  corte: [p(10.4, 9.6, 6.2), p(3.85, 1.35, .55), 37, ['Teto', 'Projetores', 'Cozinha', 'Fundo']],
+  cima: [p(3.97, 1.601, 7.2), p(3.97, 1.6, 0), 50, ['Teto', 'Projetores']],
+};
+const G = {};
+const ap = new THREE.HemisphereLight(0xfff0e0, 0x222222, .5); S.add(ap);
+// a luz que as telas jogam na sala: cor media de cada faixa da imagem
+const luzA = new THREE.PointLight(0xffffff, 0, 0, 1.6), luzB = luzA.clone(), luzM = luzA.clone();
+luzA.position.copy(p(4, .5, 1.2)); luzB.position.copy(p(.5, 1.6, 1.2)); luzM.position.copy(p(3.7, 1.6, 1.25)); S.add(luzA, luzB, luzM);
+
+let tela = [], tex = [], video = null, vmesa = null, exportando = false, itens = [], atual = null, medio = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], lugares = [];
+const mini = document.createElement('canvas'); mini.width = 96; mini.height = 54; const mc = mini.getContext('2d', {willReadFrequently: true});
+function media(fonte, mesa) {
+  if (mesa) { mc.drawImage(fonte, 0, 5, 96, 18); mc.drawImage(mesa, 0, 28, 96, 21); } else mc.drawImage(fonte, 0, 0, 96, 54); const d = mc.getImageData(0, 0, 96, 54).data;
+  medio = [[0, 5, 68, 23], [68, 5, 96, 23], [0, 28, 96, 49]].map(([x0, y0, x1, y1]) => {
+    const s = [0, 0, 0]; let n = 0;
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++, n++) for (let k = 0; k < 3; k++) s[k] += (d[(y * 96 + x) * 4 + k] / 255) ** 2.2;
+    return s.map(v => v / n);
+  });
+  acende();
+}
+function acende() {
+  const g = +$('#luz').value; ap.intensity = LUZ_SALA * g;   // 11/12: sala mais legivel; a projecao e MeshBasic (luz emitida) e nao muda
+  [[luzA, 5], [luzB, 3], [luzM, 2]].forEach(([l, f], i) => { const m = Math.max(...medio[i], 1e-5); l.color.setRGB(...medio[i].map(v => v / m)); l.intensity = m * f * 2.2 * g; });
+}
+function poe(t, mesa) {                                // um combinado so, ou paredes + mesa em arquivos separados
+  for (const x of [t, mesa]) if (x) { x.colorSpace = THREE.SRGBColorSpace; x.flipY = false; x.anisotropy = R.capabilities.getMaxAnisotropy(); }
+  if (mesa) { t.repeat.y = 2160 / 723; t.offset.y = -198 / 723; mesa.repeat.y = 2160 / 840; mesa.offset.y = -1119 / 840; }
+  tex.forEach(x => x.dispose()); tex = [t, mesa].filter(Boolean);
+  for (const m of tela) { m.material.map = mesa && m.ehMesa ? mesa : t; m.material.color.set(0xffffff); m.material.needsUpdate = true; }
+}
+let pedido = 0;
+async function mostra(i) {
+  const n = ++pedido; atual = i; aviso.classList.remove('reprov'); $('#cena').value = i.url; $('#play').hidden = i.tipo == 'imagem';
+  for (const [k, v] of [['paredes', i.tipo == 'par'], ['mesa', i.tipo == 'par'], ['comb', i.tipo == 'video']]) { const x = $(`#oque [value=${k}]`); x.hidden = !v; if (!v && x.selected) $('#oque').value = '1920'; }
+  for (const v of [video, vmesa]) if (v) { v.pause(); v.removeAttribute('src'); v.load(); }
+  video = vmesa = null;
+  const u = '/' + encodeURI(i.url) + '?t=' + i.t;
+  if (i.tipo != 'imagem') {
+    const novo = src => Object.assign(document.createElement('video'), {muted: true, loop: true, playsInline: true, preload: 'auto', src});
+    video = novo(u); if (i.tipo == 'par') { vmesa = novo('/' + encodeURI(i.mesa) + '?t=' + i.t); vmesa.play().catch(() => {}); }
+    $('#play').textContent = 'Pausar'; poe(new THREE.VideoTexture(video), vmesa && new THREE.VideoTexture(vmesa)); aviso.textContent = '';
+    video.play().catch(() => { $('#play').textContent = 'Tocar'; });
+    aviso.classList.toggle('reprov', /REPROVADO/.test(i.nome)); if (/REPROVADO/.test(i.nome)) aviso.textContent = 'REPROVADO – só referência';   // 11/12: selo visível no vídeo reprovado
+  } else {
+    aviso.textContent = 'Carregando a imagem…';
+    try {
+      const t = await new THREE.TextureLoader().loadAsync(u); if (n != pedido) return t.dispose();
+      t.generateMipmaps = true; poe(t); media(t.image); aviso.textContent = '';
+      if (/REPROVADO/.test(i.nome)) { aviso.classList.add('reprov'); aviso.textContent = 'REPROVADO – só referência'; }
+    } catch { aviso.textContent = 'Não consegui abrir ' + i.nome; }
+  }
+}
+let fov = 60;                                        // vertical em 16:9; em janela estreita abre para manter a largura
+function lente() {
+  const h = Math.tan(fov * Math.PI / 360) * 16 / 9, v = Math.max(Math.tan(fov * Math.PI / 360), h / cam.aspect);
+  cam.fov = Math.min(Math.atan(v) * 360 / Math.PI, 96); cam.updateProjectionMatrix();
+}
+function vista(n) {
+  const [a, b, f, esconde] = V[n]; cam.position.copy(a); o.target.copy(b); fov = f; lente(); cam.up.set(0, 1, 0); o.update();
+  if (n == 'cima') { o.target.copy(b); cam.position.set(b.x, a.y, b.z - .004); o.update(); }
+  for (const k in G) G[k].visible = k != 'Pratos' && !esconde.includes(k) && (k != 'Cadeiras' || $('#cad').getAttribute('aria-pressed') == 'true');
+  document.querySelectorAll('[data-v]').forEach(x => x.setAttribute('aria-pressed', x.dataset.v == n));
+}
+function assentos() { return assentosComum(S); }   // 11/12: sala3d/sala_comum.js (mesmas medidas da trilha)
+let forca = false;
+async function atualiza(primeira) {
+  try {
+    const l = await (await fetch('/lista')).json(), ch = JSON.stringify(l.map(x => [x.url, x.corrigir]));
+    if (forca || ch != JSON.stringify(itens.map(x => [x.url, x.corrigir]))) { forca = false;
+      const s = $('#cena'); s.replaceChildren();
+      for (const [t, r] of [['extra', 'Vídeos extras, sem pratos'], ['roteiro', 'Cenas e loops do roteiro, sem pratos']]) {   // 11/12: roteiro recolhido
+        if (t == 'roteiro' && !$('#rot').checked) continue;
+        const g = Object.assign(document.createElement('optgroup'), {label: r});
+        l.filter(x => x.grupo == t).forEach(x => g.append(new Option(x.nome, x.url))); if (g.children.length) s.append(g);
+      }
+      if (atual) s.value = atual.url;
+    }
+    itens = l; const a = atual && l.find(x => x.url == atual.url);
+    if (a && a.t != atual.t && !exportando) mostra(a);
+    if (primeira) mostra(l.find(x => x.nome == location.hash.slice(1)) || l.find(x => x.grupo == 'extra') || l[0]);
+  } catch { aviso.textContent = 'O servidor da sala parou.'; }
+}
+const anda = d => { const L = itens.filter(x => x.grupo == 'extra' || $('#rot').checked), i = L.findIndex(x => x.url == atual?.url); if (L.length) mostra(L[(i + d + L.length) % L.length]); };
+$('#ant').onclick = () => anda(-1); $('#prox').onclick = () => anda(1);
+$('#cena').onchange = e => mostra(itens.find(x => x.url == e.target.value));
+$('#play').onclick = () => { if (!video) return; const p = video.paused; for (const v of [video, vmesa]) if (v) p ? v.play() : v.pause(); $('#play').textContent = video.paused ? 'Tocar' : 'Pausar'; };
+$('#luz').oninput = acende;
+$('#rot').onchange = () => { forca = true; atualiza(); };
+$('#cad').onclick = e => { const v = e.target.getAttribute('aria-pressed') != 'true'; e.target.setAttribute('aria-pressed', v); if (G.Cadeiras) G.Cadeiras.visible = v; };
+document.querySelectorAll('[data-v]').forEach(b => b.onclick = () => vista(b.dataset.v));
+addEventListener('keydown', e => { if (e.target.matches('select,input')) return; if (e.key == 'ArrowRight') anda(1); if (e.key == 'ArrowLeft') anda(-1); });
+const tam = () => { if (exportando) return; R.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; lente(); }; addEventListener('resize', tam); tam();
+
+try {
+  const [g, n] = await Promise.all([new GLTFLoader().loadAsync('/sala3d/sala.glb'), fetch('/mesa_pratos_r02.json').then(r => r.json())]);
+  lugares = n.pratos;
+  const colecao = /^(Piso|Parede_[AB]$)/;
+  for (const ob of [...g.scene.children]) {
+    const k = ob.name, c = k.startsWith('TELA') ? 'Projecao' : k.startsWith('Cadeira') ? 'Cadeiras' : k.startsWith('Prato') ? 'Pratos' : /^(Teto|Ripa)/.test(k) ? 'Teto' : k.startsWith('Projetor') ? 'Projetores'
+      : k == 'Parede_da_cozinha' ? 'Cozinha' : /^(Parede_do_fundo|Aparador)/.test(k) ? 'Fundo' : /^(Tampo|Base)/.test(k) ? 'Mesa' : 'Sala';
+    (G[c] ??= S.add(new THREE.Group()).children.at(-1)).add(ob);
+    if (c == 'Projecao') ob.traverse(m => { if (m.isMesh) { m.material = new THREE.MeshBasicMaterial({color: 0, side: THREE.DoubleSide}); m.ehMesa = k.includes('Mesa'); tela.push(m); } });
+  }
+  if (G.Pratos) G.Pratos.visible = false;   // 11/12: mesas sem pratos
+  await assentos(); vista('entrada'); await atualiza(true); setInterval(atualiza, 4000);
+  aviso.textContent = '';
+} catch (e) { aviso.textContent = 'Erro ao abrir a sala: ' + e.message; console.error(e); }
+let ult = 0;
+// exportar: anda quadro a quadro (nao grava a tela), entao sai sem engasgo mesmo em computador lento
+const espera = (v, t) => new Promise((ok, erro) => {
+  if (Math.abs(v.currentTime - t) < 1e-4 && v.readyState > 1) return ok();
+  const x = setTimeout(() => erro(new Error('o vídeo não respondeu')), 15000);
+  v.addEventListener('seeked', () => { clearTimeout(x); ok(); }, {once: true}); v.currentTime = t;
+});
+const manda = (u, b) => fetch(u, {method: 'POST', body: b}).then(r => { if (!r.ok) throw new Error('servidor: ' + r.status); return r.json(); });
+const baixa = (u, n) => { const a = Object.assign(document.createElement('a'), {href: u, download: n}); document.body.append(a); a.click(); a.remove(); };
+let parar = false;
+$('#exp').onclick = async () => {
+  if (exportando) { parar = true; return; }
+  if (!atual) return;
+  const q = $('#oque').value;
+  if (['paredes', 'mesa', 'comb'].includes(q)) { const u = q == 'mesa' ? atual.mesaFinal : atual.url; baixa('/' + encodeURI(u), u.split('/').pop()); aviso.textContent = 'Arquivo: ' + u; return; }
+  const W = +q, H = W * 9 / 16, fps = 24, id = String(Date.now()), dur = video ? video.duration : 5, N = Math.max(1, Math.round(dur * fps)), tocava = video && !video.paused, pr = R.getPixelRatio();
+  const travas = document.querySelectorAll('#barra button:not(#exp),#barra select,#barra input');
+  exportando = true; parar = false; $('#exp').textContent = 'Parar'; travas.forEach(x => x.disabled = true); o.enabled = false;
+  for (const v of [video, vmesa]) v?.pause();
+  try {
+    R.setPixelRatio(1); R.setSize(W, H, false); cam.aspect = 16 / 9; lente(); let foto = null;
+    for (let n = 0; n < N; n++) {
+      if (parar) throw new Error('parado');
+      if (video) { const t = Math.min((n + .5) / fps, dur - .002); await Promise.all([espera(video, t), vmesa && espera(vmesa, t)]); tex.forEach(x => x.needsUpdate = true); media(video, vmesa); }
+      if (video || !foto) { R.render(S, cam); foto = await new Promise(r => R.domElement.toBlob(r, 'image/jpeg', .97)); }
+      await manda(`/quadro?id=${id}&n=${n}`, foto); aviso.textContent = `Exportando ${n + 1} de ${N}…`;
+    }
+    aviso.textContent = 'Montando o MP4…';
+    const v = document.querySelector('[data-v][aria-pressed=true]')?.dataset.v || 'vista', r = await manda(`/fecha?id=${id}&nome=${encodeURIComponent('sala_' + atual.nome + '_' + v + '_' + W)}`);
+    if (!r.ok) throw new Error(r.erro);
+    baixa(r.url, r.arquivo); aviso.textContent = 'Pronto: D:/pharma-galeria-arquivo/sala3d-exportados/' + r.arquivo;
+  } catch (e) { manda(`/cancela?id=${id}`).catch(() => {}); aviso.textContent = parar ? 'Exportação parada.' : 'Não exportou: ' + e.message; }
+  R.setPixelRatio(pr); exportando = false; tam(); $('#exp').textContent = 'Exportar MP4'; o.enabled = true; travas.forEach(x => x.disabled = false);
+  if (tocava) for (const v of [video, vmesa]) v?.play();
+};
+R.setAnimationLoop(t => {
+  if (exportando) return;
+  o.update();
+  if (vmesa && video && !video.paused && Math.abs(vmesa.currentTime - video.currentTime) > .06 && !vmesa.seeking) vmesa.currentTime = video.currentTime;
+  if (video && video.readyState > 1 && (!vmesa || vmesa.readyState > 1) && t - ult > 120) { ult = t; media(video, vmesa); }
+  R.render(S, cam);
+});
+</script>
+</html>
+<style>#exp,label:has(#oque){display:none!important}</style>
